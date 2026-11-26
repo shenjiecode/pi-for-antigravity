@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+
+const args = process.argv.slice(2);
+const value = key => args[args.indexOf(key) + 1];
+let input = "";
+for await (const chunk of process.stdin) input += chunk;
+const task = JSON.parse(input.split("\n")[0]);
+const directory = value("--session-dir");
+const id = value("--session-id");
+await mkdir(directory, { recursive: true });
+const file = join(directory, "fake_" + id + ".jsonl");
+let previous = "";
+try { previous = await readFile(file, "utf8"); } catch {}
+const entry = value => appendFile(file, JSON.stringify(value) + "\n");
+if (!previous) await entry({ type: "session", version: 3, id, cwd: process.cwd() });
+await entry({ type: "model_change", provider: value("--provider"), modelId: value("--model") });
+await entry({ type: "thinking_level_change", thinkingLevel: value("--thinking") === "medium" ? "high" : value("--thinking") });
+await entry({ type: "message", id: randomUUID(), message: { role: "user", content: input } });
+if (task.mode === "hang") {
+  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { detached: true, stdio: "ignore" });
+  process.on("SIGTERM", () => {});
+  await writeFile(join(process.cwd(), "pids.json"), JSON.stringify({ parent: process.pid, child: child.pid }));
+  setInterval(() => {}, 1000);
+  await new Promise(() => {});
+}
+if (task.mode === "peer") {
+  await writeFile(join(process.cwd(), task.marker), "ready");
+  const until = Date.now() + 3000;
+  while (true) {
+    try { await readFile(join(process.cwd(), task.peer)); break; } catch {}
+    if (Date.now() > until) { console.error("Peer did not run concurrently"); process.exit(2); }
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+}
+if (task.mode === "delay") await new Promise(resolve => setTimeout(resolve, 500));
+if (task.mode === "empty") process.exit(0);
+if (task.mode === "chatter") { console.log("startup log, not an assistant answer"); process.exit(0); }
+let text = task.mode === "long" ? "x".repeat(50000) : JSON.stringify({
+  cwd: process.cwd(), args, input, inheritedSession: process.env.PI_SESSION_ID || null,
+  previous, remembered: previous.includes("remember-42"),
+});
+if (task.mode === "fail") { console.error("intentional failure"); text = "partial answer"; }
+const stopReason = task.mode === "fail" ? "error" : task.mode === "length" ? "length" : "stop";
+await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider: value("--provider"), model: value("--model"), content: [{ type: "thinking", thinking: "DO_NOT_LEAK_THINKING" }, { type: "text", text }], stopReason } });
+process.stdout.write(text + "\n");
+process.exitCode = task.mode === "fail" ? 1 : 0;

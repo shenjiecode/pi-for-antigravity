@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "pi": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server.cjs"
+      ],
+      "tools": {
+        "execute": {
+          "eager": true,
+          "background": "always"
+        },
+        "review": {
+          "eager": true,
+          "background": "always"
+        }
+      },
+      "timeoutSeconds": -1
+    }
+  }
+}

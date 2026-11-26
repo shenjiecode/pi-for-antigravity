@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { buildPlugin } from "../scripts/build-plugin.mjs";
+
+const root = resolve(import.meta.dirname, "..");
+async function setup(t, { reviewer = true, bundle } = {}) {
+  const dir = await mkdtemp(join(tmpdir(), "pi-agents-mcp-test-"));
+  const cwd = join(dir, "work"); await mkdir(cwd);
+  const config = join(dir, "config.json");
+  await writeFile(config, JSON.stringify({
+    pi: { command: join(root, "test/fixtures/fake-pi.mjs") }, stateDir: join(dir, "state"),
+    roles: { executor: { provider: "fake", model: "worker", thinking: "low" },
+      reviewer: reviewer ? { enabled: true, provider: "fake", model: "reviewer", thinking: "high" } : { enabled: false } },
+  }));
+  const transport = new StdioClientTransport({
+    command: process.execPath, args: [bundle || join(root, "dist/index.js"), "--config", config],
+    stderr: "pipe", env: { ...process.env, PI_SESSION_ID: "parent-must-not-leak" },
+  });
+  let logs = ""; transport.stderr?.on("data", data => { logs += data; });
+  const client = new Client({ name: "pi-agents-offline-test", version: "1.0.0" });
+  await client.connect(transport);
+  t.after(async () => { await client.close(); await rm(dir, { recursive: true, force: true }); });
+  return { client, cwd, dir, transport, logs: () => logs };
+}
+const input = (cwd, mode = "echo") => ({ name: "execute", arguments: { cwd, prompt: JSON.stringify({ mode }) } });
+async function waitFor(path) {
+  for (let i = 0; i < 150; i++) { try { return await readFile(path, "utf8"); } catch {} await delay(20); }
+  throw new Error("Timeout: " + path);
+}
+async function waitDead(pid) {
+  for (let i = 0; i < 150; i++) {
+    const state = spawnSync("ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" }).stdout.trim();
+    if (!state || state.startsWith("Z")) return;
+    await delay(20);
+  }
+  assert.fail("Process still alive: " + pid);
+}
+test("stdio handshake, tool discovery, execution and review", async t => {
+  const { client, cwd, logs } = await setup(t);
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(t => t.name), ["execute", "review"]);
+  assert.equal(tools[1].annotations.readOnlyHint, true);
+  const response = await client.callTool(input(cwd));
+  assert.equal(response.isError, false);
+  const result = response.structuredContent;
+  assert.equal(result.status, "completed");
+  assert.equal(JSON.parse(result.result).inheritedSession, null);
+  const review = await client.callTool({ name: "review", arguments: { cwd, prompt: '{"mode":"echo"}' } });
+  assert.equal(review.isError, false);
+  assert.notEqual(result.session_id, review.structuredContent.session_id);
+  assert.equal(logs(), "");
+});
+test("disabled reviewer is not exposed and invalid calls return errors", async t => {
+  const { client, cwd } = await setup(t, { reviewer: false });
+  assert.deepEqual((await client.listTools()).tools.map(t => t.name), ["execute"]);
+  assert.equal((await client.callTool({ name: "review", arguments: { cwd, prompt: "test" } })).isError, true);
+  assert.equal((await client.callTool({ name: "execute", arguments: { cwd: "relative", prompt: "test" } })).isError, true);
+});
+test("MCP request cancellation terminates execution and its child", { skip: process.platform === "win32" }, async t => {
+  const { client, cwd } = await setup(t);
+  const controller = new AbortController();
+  const pending = client.callTool(input(cwd, "hang"), undefined, { signal: controller.signal, timeout: 10000 }).catch(e => e);
+  const pids = JSON.parse(await waitFor(join(cwd, "pids.json")));
+  controller.abort();
+  await pending;
+  await waitDead(pids.parent); await waitDead(pids.child);
+});
+test("closing MCP stdio cleans up an active run", { skip: process.platform === "win32" }, async t => {
+  const { client, cwd } = await setup(t);
+  const pending = client.callTool(input(cwd, "hang")).catch(e => e);
+  const pids = JSON.parse(await waitFor(join(cwd, "pids.json")));
+  await client.close();
+  await pending;
+  await waitDead(pids.parent); await waitDead(pids.child);
+});
+test("standalone plugin bundle runs without its source checkout", async t => {
+  const output = await buildPlugin();
+  const plugin = JSON.parse(await readFile(join(output, "plugin.json"), "utf8"));
+  const mcp = JSON.parse(await readFile(join(output, "mcp_config.json"), "utf8"));
+  assert.equal(plugin.name, "pi-agents-mcp");
+  assert.equal(mcp.mcpServers.pi.args[0], "$" + "{PLUGIN_ROOT}/server.cjs");
+  assert.equal(mcp.mcpServers.pi.tools.execute.background, "always");
+  const rule = await readFile(join(output, "rules/pi-delegation.md"), "utf8");
+  assert.match(rule, /trigger: always_on/);
+  assert.match(rule, /other subagents|other agents/);
+  assert.match(rule, /optional/i);
+  const dir = await mkdtemp(join(tmpdir(), "pi-agents-bundle-"));
+  const standalone = join(dir, "server.cjs");
+  await writeFile(standalone, await readFile(join(output, "server.cjs")));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { client, cwd } = await setup(t, { bundle: standalone });
+  assert.equal((await client.callTool(input(cwd))).isError, false);
+});

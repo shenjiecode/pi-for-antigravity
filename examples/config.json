@@ -1,0 +1,20 @@
+{
+  "pi": {
+    "command": "pi"
+  },
+  "roles": {
+    "executor": {
+      "provider": "zai-coding-cn",
+      "model": "glm-5.3-flash",
+      "thinking": "high",
+      "prompt": "完成委派任务，简要报告修改、实际验证和未解决问题。遇到困难时说明情况，由主模型决定下一步。"
+    },
+    "reviewer": {
+      "enabled": true,
+      "provider": "zai-coding-cn",
+      "model": "glm-5.4",
+      "thinking": "high",
+      "prompt": "基于原始要求独立审查一个或多个修改，区分 Blocker 与 Nit，说明依据和不确定性，不修改代码。"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+import { build } from "esbuild";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { resolve, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const root = resolve(import.meta.dirname, "..");
+export async function buildPlugin() {
+  const output = join(root, "build", "antigravity");
+  await rm(output, { recursive: true, force: true });
+  await mkdir(output, { recursive: true });
+  await cp(join(root, "integrations", "antigravity"), output, { recursive: true });
+  await build({
+    entryPoints: [join(root, "src", "index.ts")],
+    outfile: join(output, "server.cjs"), bundle: true, platform: "node",
+    format: "cjs", target: "node22", legalComments: "inline", logLevel: "warning",
+  });
+  await cp(join(root, "examples", "config.json"), join(output, "config.example.json"));
+  // Bundle package license notices alongside the standalone server.
+  const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
+  const notices = [];
+  for (const path of Object.keys(lock.packages || {}).filter(p => p.startsWith("node_modules/"))) {
+    const pkg = lock.packages[path];
+    if (pkg.dev || pkg.optional) continue;
+    for (const name of ["LICENSE", "LICENSE.md", "LICENSE.txt", "license", "license.md"]) {
+      try { notices.push("=== " + path + " (" + pkg.version + ") ===\n" + await readFile(join(root, path, name), "utf8")); break; }
+      catch { /* Different packages use different license names. */ }
+    }
+  }
+  await writeFile(join(output, "THIRD_PARTY_NOTICES.txt"), notices.join("\n\n"));
+  return output;
+}
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+  console.log(await buildPlugin());
+}

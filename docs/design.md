@@ -1,8 +1,8 @@
 # pi-agents-mcp 设计文档
 
-> 状态：设计稿，尚未实现 MCP。本文中的配置字段、接口和接入示例是拟定接口，不代表已经可以运行。
+> 状态：v0.1 已实现本地 stdio MCP，并提供 agy 插件包装。安装方式见 `README.md`，验证范围见 `docs/verification.md`。
 >
-> 已确认的产品原则来自需求讨论；技术选型是本稿建议，后续可按实际使用调整。项目不绑定 agy、GLM 或任何主模型。
+> 不绑定 agy、GLM 或任何主模型。最新要求已落实：插件一起安装 MCP 与委派 rules；执行器和 Reviewer 都不加载 pi 扩展或嵌套 MCP。
 
 ## 1. 项目定位
 
@@ -103,7 +103,7 @@ MCP 客户端通过 `command` 和 `args` 启动本地程序，以 stdin/stdout �
 - MCP 进程的 stdout 只输出协议消息；日志写 stderr。
 - pi 子进程的 stdout/stderr 由 MCP 程序接收，不直接透传到 MCP stdout。
 
-### 3.2 第一版建议：Node.js + TypeScript + pi CLI
+### 3.2 第一版实现：Node.js + TypeScript + pi CLI
 
 采用官方 MCP TypeScript SDK 提供 stdio 协议，使用本机 pi CLI 执行任务。
 
@@ -130,7 +130,7 @@ MCP 客户端通过 `command` 和 `args` 启动本地程序，以 stdin/stdout �
 
 用途：把调查或编码任务交给执行器。
 
-拟定参数：
+参数：
 
 | 参数 | 要求 | 含义 |
 | --- | --- | --- |
@@ -151,7 +151,7 @@ MCP 客户端通过 `command` 和 `args` 启动本地程序，以 stdin/stdout �
 
 用途：在独立只读会话中审查主模型指定的代码与修改。
 
-拟定参数：
+参数：
 
 | 参数 | 要求 | 含义 |
 | --- | --- | --- |
@@ -198,10 +198,11 @@ MCP 客户端通过 `command` 和 `args` 启动本地程序，以 stdin/stdout �
 
 ### 5.1 配置入口
 
-建议使用 `--config /absolute/path/config.json` 显式指定配置文件。
+配置入口依次为 `--config`、`PI_AGENTS_CONFIG`、`$XDG_CONFIG_HOME/pi-agents-mcp/config.json`；未设置 XDG 时使用 `~/.config/pi-agents-mcp/config.json`。安装器只在配置文件不存在时创建示例。
 
 - `pi.command`：pi 可执行文件名或绝对路径，默认 `pi`。
 - `pi.agentDir`：可选，沿用 pi 的配置目录机制；省略时不覆盖 pi 的常规目录选择。
+- `stateDir`：可选，指定会话与本地输出目录。
 - `roles.executor`：执行器模型、思考强度与附加提示词。
 - `roles.reviewer`：审查器模型、思考强度、附加提示词及是否暴露该角色。
 
@@ -261,10 +262,11 @@ pi 的可选档位受模型元数据中的 `thinkingLevelMap` 影响；服务端
 - 提供完整内置执行工具，包括 `read`、`bash`、`edit`、`write` 以及检索工具。
 - 使用用户指定的工作目录、正常运行环境和 pi 凭据。
 - 不新增目录白名单、只读挂载、强制 worktree、文件锁或逐命令审批。
-- 默认按正常 pi 配置使用项目规范、技能与已配置工具；需要项目资源时，显式处理 pi 的项目信任选项，避免非交互运行默默跳过所需资源。
-- “继承配置”不等于所有 TUI 扩展都能在非交互模式正常工作。实现时需要检查宿主已安装扩展的 headless 行为，尤其是会打开 UI、桥接聊天渠道或启动后台组件的扩展；发现问题后配置调整，不先设计一套扩展权限平台。
+- 按用户最新要求，执行器同样使用 `--no-extensions --no-mcp`，不加载工具扩展、微信桥接或嵌套 MCP。
+- `--tools '*'` 开放未加载扩展情况下的全部内置工具，不收窄文件或 shell 权限。
+- 使用 `--approve` 处理项目设置与技能；`AGENTS.md` 等规范照常读取。
 
-如果将来把本 MCP 注册到 pi 自己，也应在提示词与接入配置中避免无意递归调用；第一版不建设递归调度器。
+模型与凭据继续由 pi 内置 provider 和 `models.json` 解析；需要 provider 扩展的模型目前不支持。这里减少的是无关资源加载，不是细粒度执行权限。
 
 ### 6.2 Reviewer：工具层面只读
 
@@ -314,7 +316,7 @@ CLI 启动时明确关闭自动扩展与 MCP 加载，并跳过可执行的项�
 
 - 用户或宿主取消调用时，把取消传给对应 pi 运行。
 - MCP 连接关闭时停止其拥有的运行，避免遗留无法管理的子进程。
-- 取消需要检查 pi 启动的工具子进程是否也结束；不能只杀掉最外层进程后报告已清理。
+- 取消时清理仍可识别的子进程和进程组，已通过分离进程组子进程测试。不承诺清理主动脱离进程树的外部服务。
 - 返回启动失败、认证错误及调用中断等事实，不自作主张换模型或重新执行整个编码任务。
 - 沿用 pi 已有的网络重试行为，不叠加项目自己的代码返修循环。
 
@@ -337,9 +339,9 @@ Antigravity 官方文档提供按 MCP 工具配置 `background: "always"` 的能
 
 其他客户端若不支持后台工具调用，仍可等待工具返回，但不保证调用期间主模型继续处理其他事情。需要按该客户端的能力配置并行和超时，不把 agy 的后台行为当成 MCP 协议的通用保证。
 
-### 8.3 拟定配置示例
+### 8.3 直接配置 MCP 的方式
 
-以下展示实现完成后的接入形态。`dist/index.js` 与示例中的个人配置文件目前尚不存在。
+这是不使用插件时的接入示例。`dist/index.js` 由 `npm run build` 生成，个人配置文件需要实际存在。推荐插件安装方式见第 8.5 节。
 
 ```json
 {
@@ -374,7 +376,7 @@ Antigravity 官方文档提供按 MCP 工具配置 `background: "always"` 的能
 - 官方文档说明 agy 默认工具调用超时为 180 秒，连接超时为 300 秒；`timeoutSeconds: -1` 关闭这两个超时。这是避免长任务被宿主默认超时打断的一种选择，不是强制要求。
 - 用户可以自行设置正数超时；不据此增加固定返修或任务预算。
 - `node` / `pi` 在 GUI 或精简 PATH 环境中可能无法找到，届时使用绝对路径。
-- 此配置基于当前官方文档，仍需在本机 agy 中实际验证后台完成通知、取消与并行行为。
+- 已通过 agy `1.5.18` 后台 Review 和结果交付验证；MCP 级并发、取消和断开清理通过离线测试。尚未逐一测试 agy UI 中所有取消与并行操作。
 
 初次接入也可用 `agy mcp add` 注册本地命令，再在配置文件中补充后台设置。当前本机帮助显示，MCP 子命令的 flags 应放在服务器名称之前。
 
@@ -384,7 +386,22 @@ Antigravity 官方文档提供按 MCP 工具配置 `background: "always"` 的能
 
 > 将大范围检索、批量代码修改、测试执行和长日志分析优先交给 `execute`。你负责目标、拆分、并行协调和结果判断。`review` 是可选的独立只读审查，可以按单任务或一组相关修改调用，也可以跳过。执行器返回困难时，由你决定继续、换方法或接手；不要为了固定次数机械重试。浏览器交互沿用宿主现有能力。不要为了获得执行过程而默认索取完整日志。
 
-工具描述可以帮助主模型理解用途，但不能保证所有宿主都自动形成相同的委派习惯；实际接入时需要验证主模型是否按预期使用工具。
+工具描述和 rules 不能保证所有宿主每次都作出相同的委派选择。已在本机 agy 验证：主模型知道保留架构与规划判断、将批量执行工作委派出去、Review 可选且可合并，同时继续使用 Browser 和其他 subagent。
+
+### 8.5 agy 插件包装与便捷安装
+
+通用 MCP 核心不依赖 agy。`integrations/antigravity/` 只包含 manifest、MCP 配置、一条短 `always_on` rule 和说明；没有 agents、skills 或 hooks。
+
+- `npm run build:plugin` 生成 `build/antigravity/`，包含独立 `server.cjs` 及第三方许可，无需运行时 `node_modules`。
+- MCP 配置使用官方 `${PLUGIN_ROOT}` 变量定位 bundle。服务器 key 为 `pi`，宿主命名空间为 `pi-agents-mcp_pi`。
+- `npm run install:agy` 构建、校验后使用官方 CLI 安装；为本机固定 Node 路径，只在个人配置缺失时创建模型示例。
+- 安装位置为 `~/.gemini/config/plugins/pi-agents-mcp/`，是可替换副本。更新源码后重新安装，不把个人配置放在插件目录。
+- 模型配置位于外部用户配置目录，已验证重复安装不会覆盖。
+- 使用 `agy plugin disable/uninstall pi-agents-mcp` 停用或卸载。插件不修改主模型、已有全局规则和原生 subagent。
+- rules 只建议何时委派和按需审查，不拦截工具、不强制流程。
+- 不自动放宽 agy 权限。交互模式按宿主提示授权；headless 验证仅临时允许 `mcp(pi-agents-mcp_pi/review)`。
+
+插件遵循官方 Build plugins、Rules、Plugins、Customization discovery 文档，并通过 `agy plugin validate --strict`。当前源码仓库不含预构建发布包，不能直接把源码 GitHub URL 当成可运行插件安装。
 
 ## 9. 现有项目参考与取舍
 
@@ -413,7 +430,7 @@ Antigravity 官方文档提供按 MCP 工具配置 `background: "always"` 的能
 4. 执行器完整执行能力、新会话及显式续接。
 5. Reviewer 独立只读会话和基本 diff 材料准备。
 6. 支持独立调用并发，不自建任务队列。
-7. 提供 agy 接入示例和简短委派规则。
+7. 提供 agy 插件包装、安装脚本、示例配置和简短委派规则。
 
 ### 10.2 实现时需要验证的事项
 
@@ -446,22 +463,23 @@ Antigravity 官方文档提供按 MCP 工具配置 `background: "always"` 的能
 ### 11.1 当前环境核查
 
 - 本机 pi：`1.5.2`。
-- 本机 agy：`1.5.17`。
-- 已确认 pi 非交互调用、会话选项、工具选择及本地自定义模型配置能力。
-- 已确认本机 `agy mcp add --help` 的注册接口。
-- agy 后台 MCP 工具设置来自官方文档，尚未用本项目完成端到端验证。
-- GLM 示例模型已经被本地 pi 识别，但本项目尚未执行真实模型编码或审查实验。
+- 本机 agy：实现验证时为 `1.5.18`，初次设计核查时为 `1.5.17`。
+- 已完成 pi CLI、stdio MCP、会话续接、只读工具和插件实际调用验证。
+- GLM-5.3-Flash 完成写文件和测试；GLM-5.4 找到故意放入的缺陷，Review 前后文件内容未变。
+- agy 已加载 rules、识别两个工具并完成后台 Review；完整验证范围见 `docs/verification.md`。
 
 ### 11.2 仓库状态
 
-本仓库当前只包含设计和项目说明，没有 MCP 程序、安装产物或已运行的接入配置。设计文档中的接口需要在开始实现时落到代码和测试中。
+仓库包含 TypeScript MCP 核心、离线测试、真实模型烟雾脚本、agy 插件模板和安装脚本。生成的 `dist/`、`build/`、依赖和个人运行记录不提交。插件已在本机安装并启用。
 
-GitHub 仓库当前为私有。是否公开、采用何种开源许可证及是否发布 npm 包，均未决定；不影响先在本地实现和使用。
+GitHub 仓库为私有，尚未选择开源许可证或发布 npm 包。此状态不影响本地使用。
 
 ### 11.3 参考资料
 
 - [MCP stdio transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio)：客户端启动本地子进程，使用标准流通信。
 - [Antigravity MCP](https://antigravity.google/docs/mcp?app=cli)：stdio 配置、工具后台运行、eager 加载与超时。
+- [Build plugins](https://antigravity.google/docs/build-plugins/)：插件目录、路径变量、安装和校验。
+- [Rules](https://antigravity.google/docs/rules/)、[Plugins](https://antigravity.google/docs/plugins/) 与 [Customization discovery](https://antigravity.google/docs/customization-discovery/)：规则加载、组件发现与启停。
 - [Antigravity Custom subagents](https://antigravity.google/docs/subagents/)：原生子代理是可选组织方式，不是调用外部 pi 的必要条件。
 - [pi CLI Integration](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli-integration.md)：print、JSON、RPC 与 SDK 的区别。
 - [pi Command Line](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md)：会话、工具和资源加载参数。
