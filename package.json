@@ -1,6 +1,6 @@
 {
   "name": "pi-agents-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Local stdio MCP for configurable pi execution and read-only review agents.",
   "type": "module",
@@ -17,7 +17,9 @@
     "test:live": "npm run build && node scripts/smoke.mjs",
     "build:plugin": "node scripts/build-plugin.mjs",
     "validate:agy": "npm run build:plugin && agy plugin validate --strict build/antigravity",
-    "install:agy": "npm run build && node scripts/install-agy.mjs"
+    "install:agy": "npm run build && node scripts/install-agy.mjs",
+    "install:app": "npm run build && node scripts/install-app.mjs",
+    "package:plugin": "node scripts/package-plugin.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {
@@ -27,6 +29,7 @@
   "devDependencies": {
     "@types/node": "24.19.4",
     "esbuild": "0.28.2",
+    "fflate": "0.8.3",
     "typescript": "7.0.2"
   }
 }

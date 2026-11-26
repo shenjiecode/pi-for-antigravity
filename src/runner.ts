@@ -3,6 +3,7 @@ import { isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { loadConfig } from "./config.js";
 import { Processes } from "./process.js";
+import { resolvePiLaunch } from "./pi-launch.js";
 import { createSession, readPiSummary, restoreSession } from "./sessions.js";
 import type { Role, Session } from "./sessions.js";
 import { prepareReview } from "./review.js";
@@ -62,7 +63,8 @@ export class Runner {
       // Do not inherit the calling pi conversation's identity.
       for (const key of ["PI_SESSION_FILE", "PI_SESSION_ID", "PI_MODEL", "PI_PROVIDER", "PI_REASONING_LEVEL"]) delete env[key];
       if (session.pi.agentDir) env.PI_CODING_AGENT_DIR = session.pi.agentDir;
-      const processResult = await this.processes.run(session.pi.command, piArgs(session, directory), {
+      const invocation = await resolvePiLaunch(session.pi.command, env);
+      const processResult = await this.processes.run(invocation.command, [...invocation.args, ...piArgs(session, directory)], {
         cwd, env, input: prompt + "\n", stdout, stderr, signal,
       });
       const summary = await readPiSummary(directory).catch(() => ({} as Awaited<ReturnType<typeof readPiSummary>>));
@@ -74,7 +76,7 @@ export class Runner {
       const status = processResult.cancelled ? "cancelled" : failed ? "failed" : "completed";
       const outputLimit = 24000;
       return {
-        status, role, session_id: session.id,
+        status, role, session_id: session.id, config_path: this.configPath,
         provider: summary.provider || session.config.provider,
         model: summary.model || session.config.model,
         thinking_requested: session.config.thinking,

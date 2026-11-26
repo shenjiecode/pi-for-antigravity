@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 
 const args = process.argv.slice(2);
+if (args.includes("--version")) { console.log("1.5.2-fake"); process.exit(0); }
 const value = key => args[args.indexOf(key) + 1];
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
@@ -21,7 +22,7 @@ await entry({ type: "model_change", provider: value("--provider"), modelId: valu
 await entry({ type: "thinking_level_change", thinkingLevel: value("--thinking") === "medium" ? "high" : value("--thinking") });
 await entry({ type: "message", id: randomUUID(), message: { role: "user", content: input } });
 if (task.mode === "hang") {
-  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { detached: true, stdio: "ignore" });
+  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { detached: true, stdio: "ignore", windowsHide: true });
   process.on("SIGTERM", () => {});
   await writeFile(join(process.cwd(), "pids.json"), JSON.stringify({ parent: process.pid, child: child.pid }));
   setInterval(() => {}, 1000);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { defaultConfigPath, expandPath } from "./config.js";
+import { prepareConfig } from "./config.js";
 import { createServer } from "./server.js";
 
 async function main() {
@@ -10,11 +10,11 @@ async function main() {
     strict: true, allowPositionals: false,
   });
   if (values.help) {
-    console.log("pi-agents-mcp [--config /path/config.json]\n\nLocal stdio MCP: execute + optional read-only review.\nConfig: --config, PI_AGENTS_CONFIG, or ~/.config/pi-agents-mcp/config.json (XDG_CONFIG_HOME supported).\nRequires Node >=22.19 and a configured pi CLI.");
+    console.log("pi-agents-mcp [--config /path/config.json]\n\nLocal stdio MCP: execute + optional read-only review.\nConfig: --config, PI_AGENTS_CONFIG, PLUGIN_DATA/config.json, or the platform user config directory.\nRequires Node >=22.19 and a configured pi CLI.");
     return;
   }
-  if (values.version) { console.log("0.1.0"); return; }
-  const { server, runner } = await createServer(values.config ? expandPath(values.config) : defaultConfigPath());
+  if (values.version) { console.log("0.2.0"); return; }
+  const { server, runner } = await createServer(await prepareConfig(values.config));
   const transport = new StdioServerTransport();
   let closing: Promise<void> | undefined;
   const close = () => closing ??= (async () => {

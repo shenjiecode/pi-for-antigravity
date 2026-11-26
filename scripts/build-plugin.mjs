@@ -4,14 +4,18 @@ import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const root = resolve(import.meta.dirname, "..");
-export async function buildPlugin() {
-  const output = join(root, "build", "antigravity");
+export async function buildPlugin(output = join(root, "build", "antigravity")) {
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
   await cp(join(root, "integrations", "antigravity"), output, { recursive: true });
   await build({
     entryPoints: [join(root, "src", "index.ts")],
     outfile: join(output, "server.cjs"), bundle: true, platform: "node",
+    format: "cjs", target: "node22", legalComments: "inline", logLevel: "warning",
+  });
+  await build({
+    entryPoints: [join(root, "src", "install-cli.ts")],
+    outfile: join(output, "install.cjs"), bundle: true, platform: "node",
     format: "cjs", target: "node22", legalComments: "inline", logLevel: "warning",
   });
   await cp(join(root, "examples", "config.json"), join(output, "config.example.json"));

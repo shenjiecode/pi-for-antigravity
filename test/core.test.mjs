@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile, rm, access } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm, access, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { Processes } from "../dist/process.js";
 
 const root = resolve(import.meta.dirname, "..");
 async function setup(t) {
-  const dir = await mkdtemp(join(tmpdir(), "pi-agents-test-"));
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-agents-test-")));
   const cwd = join(dir, "work");
   await mkdir(cwd);
   const path = join(dir, "config.json");
@@ -40,6 +40,7 @@ async function waitFor(path) {
   throw new Error("Timed out waiting for " + path);
 }
 function alive(pid) {
+  if (process.platform === "win32") { try { process.kill(pid, 0); return true; } catch { return false; } }
   const state = spawnSync("ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" }).stdout.trim();
   return !!state && !state.startsWith("Z");
 }
@@ -114,7 +115,7 @@ test("failed resume never returns the previous successful answer", async t => {
   assert.equal(next.status, "failed");
   assert.equal(next.result, "");
 });
-test("cancellation cleans up a detached tool child", { skip: process.platform === "win32" }, async t => {
+test("cancellation cleans up a detached tool child", async t => {
   const { cwd, runner } = await setup(t);
   const controller = new AbortController();
   const pending = runner.run("executor", { cwd, prompt: task("hang") }, controller.signal);

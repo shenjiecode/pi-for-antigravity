@@ -7,8 +7,8 @@ import type { TaskInput } from "./runner.js";
 export async function createServer(configPath: string) {
   const config = await loadConfig(configPath);
   const runner = new Runner(configPath);
-  const server = new McpServer({ name: "pi-agents-mcp", version: "0.1.0" }, {
-    instructions: "Two configurable pi agents: execute does delegated work; review independently inspects one change or a batch, read-only. You retain planning, orchestration and acceptance decisions. Review is optional. Other native tools and subagents remain available. Calls may be concurrent; no review or repair loop is imposed.",
+  const server = new McpServer({ name: "pi-agents-mcp", version: "0.2.0" }, {
+    instructions: "Two configurable pi agents: execute does delegated work; review independently inspects one change or a batch, read-only. You retain planning, orchestration and acceptance decisions. Review is optional. Other native tools and subagents remain available. Calls may be concurrent; no review or repair loop is imposed. Config file: " + configPath,
   });
   const prompt = z.string().min(1).describe("Goal, relevant constraints, expected outcome, and any checks or review focus. Natural language is sufficient.");
   const cwd = z.string().min(1).describe("Absolute path of the target project, not the MCP installation directory.");

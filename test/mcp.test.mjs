@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -11,7 +11,7 @@ import { buildPlugin } from "../scripts/build-plugin.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 async function setup(t, { reviewer = true, bundle } = {}) {
-  const dir = await mkdtemp(join(tmpdir(), "pi-agents-mcp-test-"));
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-agents-mcp-test-")));
   const cwd = join(dir, "work"); await mkdir(cwd);
   const config = join(dir, "config.json");
   await writeFile(config, JSON.stringify({
@@ -36,8 +36,11 @@ async function waitFor(path) {
 }
 async function waitDead(pid) {
   for (let i = 0; i < 150; i++) {
-    const state = spawnSync("ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" }).stdout.trim();
-    if (!state || state.startsWith("Z")) return;
+    if (process.platform === "win32") { try { process.kill(pid, 0); } catch { return; } }
+    else {
+      const state = spawnSync("ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" }).stdout.trim();
+      if (!state || state.startsWith("Z")) return;
+    }
     await delay(20);
   }
   assert.fail("Process still alive: " + pid);
@@ -63,7 +66,7 @@ test("disabled reviewer is not exposed and invalid calls return errors", async t
   assert.equal((await client.callTool({ name: "review", arguments: { cwd, prompt: "test" } })).isError, true);
   assert.equal((await client.callTool({ name: "execute", arguments: { cwd: "relative", prompt: "test" } })).isError, true);
 });
-test("MCP request cancellation terminates execution and its child", { skip: process.platform === "win32" }, async t => {
+test("MCP request cancellation terminates execution and its child", async t => {
   const { client, cwd } = await setup(t);
   const controller = new AbortController();
   const pending = client.callTool(input(cwd, "hang"), undefined, { signal: controller.signal, timeout: 10000 }).catch(e => e);
@@ -72,7 +75,7 @@ test("MCP request cancellation terminates execution and its child", { skip: proc
   await pending;
   await waitDead(pids.parent); await waitDead(pids.child);
 });
-test("closing MCP stdio cleans up an active run", { skip: process.platform === "win32" }, async t => {
+test("closing MCP stdio cleans up an active run", async t => {
   const { client, cwd } = await setup(t);
   const pending = client.callTool(input(cwd, "hang")).catch(e => e);
   const pids = JSON.parse(await waitFor(join(cwd, "pids.json")));
