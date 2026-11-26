@@ -209,10 +209,24 @@ test("v0.1 default config pin is removed on update but original file remains", a
   await writeFile(old, JSON.stringify(example));
   const target = join(dir, "installed");
   await installPlugin(bundle, target, { config: old });
+  const manifest = JSON.parse(await readFile(join(target, "plugin.json"), "utf8"));
+  manifest.version = "0.1.0";
+  await writeFile(join(target, "plugin.json"), JSON.stringify(manifest));
   await installPlugin(bundle, target);
   const args = JSON.parse(await readFile(join(target, "mcp_config.json"), "utf8")).mcpServers.pi.args;
   assert.equal(args.includes("--config"), false);
   await access(old);
+});
+test("an explicit v0.2 standalone-default config selection survives updates", async t => {
+  const { dir } = await fixture(t);
+  const config = standalonePaths().config;
+  await mkdir(dirname(config), { recursive: true });
+  await writeFile(config, JSON.stringify(example));
+  const target = join(dir, "installed");
+  await installPlugin(bundle, target, { config });
+  await installPlugin(bundle, target);
+  const args = JSON.parse(await readFile(join(target, "mcp_config.json"), "utf8")).mcpServers.pi.args;
+  assert.deepEqual(args.slice(-2), ["--config", config]);
 });
 test("installer refuses to overwrite an unrelated directory", async t => {
   const { dir } = await fixture(t);

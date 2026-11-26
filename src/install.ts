@@ -23,7 +23,8 @@ async function installedConfig(directory: string): Promise<string | undefined> {
   const locations = standalonePaths();
   // v0.1 pinned the default standalone file. v0.2 lets the host provide
   // PLUGIN_DATA and imports that file once. Explicit custom locations survive.
-  if ([locations.config, locations.legacy.config].some(p => resolve(p) === resolve(previous))) return;
+  if (typeof manifest.version === "string" && /^0\.1\./.test(manifest.version) &&
+      [locations.config, locations.legacy.config].some(p => resolve(p) === resolve(previous))) return;
   return previous;
 }
 export async function installPlugin(source: string, target = pluginDirectory(), options: { config?: string; previous?: string } = {}) {
