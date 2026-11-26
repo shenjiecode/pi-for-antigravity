@@ -3,6 +3,7 @@
   "name": "pi-agents-mcp",
   "displayName": "Pi Agents",
   "version": "0.2.0",
+  "license": "MIT",
   "description": "Delegate execution-heavy work and optional independent read-only reviews to configurable pi models, while retaining the main agent's planning and orchestration.",
   "author": {
     "name": "Jay Shen"

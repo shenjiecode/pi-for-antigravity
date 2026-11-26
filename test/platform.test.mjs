@@ -254,6 +254,8 @@ test("portable ZIP has checksums and no machine-local config paths", async t => 
   assert.ok(files["pi-agents-mcp/install.cjs"]);
   assert.ok(files["pi-agents-mcp/server.cjs"]);
   assert.ok(files["pi-agents-mcp/config.example.json"]);
+  assert.equal(decoder.decode(files["pi-agents-mcp/LICENSE"]), await readFile(join(root, "LICENSE"), "utf8"));
+  assert.equal(JSON.parse(decoder.decode(files["pi-agents-mcp/plugin.json"])).license, "MIT");
   assert.equal(files["pi-agents-mcp/config.json"], undefined);
   const mcp = JSON.parse(decoder.decode(files["pi-agents-mcp/mcp_config.json"]));
   assert.equal(mcp.mcpServers.pi.command, "node");

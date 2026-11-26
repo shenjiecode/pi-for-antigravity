@@ -206,4 +206,4 @@ npm run test:live -- --config /absolute/path/config.json  # 消耗真实模型�
 
 GitHub Actions 在 Linux 与 Windows 上运行离线测试和打包。实际结果、真实模型调用和未覆盖范围见 [验证记录](docs/verification.md)。Reviewer 的只读是工具边界，不是 OS 沙箱；取消会尽力清理 pi 及其子进程，不承诺清理已主动脱离进程树的服务。
 
-设计与开发边界见 [docs/design.md](docs/design.md)、[AGENTS.md](AGENTS.md)。仓库为私有，尚未选择开源许可证或发布 npm 包；插件包含第三方依赖许可声明。
+设计与开发边界见 [docs/design.md](docs/design.md)、[AGENTS.md](AGENTS.md)。项目采用 [MIT License](LICENSE)。仓库目前仍为私有，尚未发布 npm 包；插件保留第三方依赖各自的许可声明。

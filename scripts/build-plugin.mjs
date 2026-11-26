@@ -19,6 +19,7 @@ export async function buildPlugin(output = join(root, "build", "antigravity")) {
     format: "cjs", target: "node22", legalComments: "inline", logLevel: "warning",
   });
   await cp(join(root, "examples", "config.json"), join(output, "config.example.json"));
+  await cp(join(root, "LICENSE"), join(output, "LICENSE"));
   // Bundle package license notices alongside the standalone server.
   const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
   const notices = [];
