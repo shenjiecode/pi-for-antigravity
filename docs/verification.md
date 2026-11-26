@@ -1,3 +1,34 @@
+# 验证记录
+
+## v0.2：插件数据目录、Windows 与 App 安装
+
+验证日期：2026-11-26。
+
+### 已完成
+
+- 本机 Linux：TypeScript 检查通过，35 项离线测试通过，2 项 Windows 专属测试跳过。
+- GitHub Windows 原生 runner：37 项全部通过，0 跳过，覆盖 npm/官方托管入口解析、PATH 缺失、取消与子进程清理、MCP stdio、中文/空格路径和安装更新。
+- GitHub Linux runner：35 项通过，2 项 Windows 专属测试跳过。
+- 两个平台均完成独立 ZIP 打包。安装器在没有 agy/npm PATH 的环境中仍成功复制插件；发行模板没有本机 Node/config 绝对路径。
+- CI 记录：[45838031506](https://github.com/shenjiecode/pi-agents-mcp/actions/runs/45838031506)，对应代码 `abf90b2`。
+- 官方 `agy plugin validate --strict` 通过，仍只有 1 个 MCP、1 条 rule，无 agents/hooks。
+- 本机通过 `npm run install:app` 升级到 0.2.0；`agy plugin list --json` 识别插件并保持启用。
+- agy 首次连接时在其真实 `PLUGIN_DATA` 创建迁移配置。原 `~/.config/pi-agents-mcp/config.json` 的 SHA-256 未变，执行器与审查器模型未变；迁移配置明确保留原状态目录。
+- 升级后的标准 MCP 实际调用通过：GLM-5.3-Flash 写文件、跑 Node 断言并续接；GLM-5.4 发现故意放入的减法错误，审查未修改目标文件。
+- 使用迁移后的配置恢复一条真正的 v0.1 会话，正确回忆先前仅在对话中保存的口令。未重新创建或搬动该会话。
+- `npm audit`：0 vulnerabilities。ZIP 打包使用开发依赖 `fflate@0.8.3`，不将该开发工具添加到 MCP 运行时。
+
+### 限制与本轮阻塞
+
+- 本轮 agy 对话请求遇到 `RESOURCE_EXHAUSTED` / HTTP 429（主模型第三方额度耗尽）。插件连接及配置迁移已发生，但没有完成本轮主模型回答，不能记为 v0.2 的完整 agy 模型端到端成功。没有为绕过额度切换主模型或修改权限。
+- Windows 的 37 项为真实 Windows OS 上的离线测试；模型通过测试夹具模拟，不是 Windows 上的真实模型调用。
+- 尚未在用户的 Windows Antigravity App 窗口中进行启用、授权、后台呈现等 UI 验收。
+- 尚未验证 macOS、任意自定义 Windows shell 包装器和所有第三方 MCP 客户端。
+
+以下保留 v0.1 的历史验证结果，不将它冒充成本轮重新执行的结果。
+
+---
+
 # v0.1 验证记录
 
 验证日期：2026-11-26。环境：Linux、Node.js `24.14.1`、pi `1.5.2`、agy `1.5.18`。

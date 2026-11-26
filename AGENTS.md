@@ -2,7 +2,7 @@
 
 ## 项目状态
 
-已实现本地 stdio MCP 和 agy 插件包装。先阅读 `README.md` 和 `docs/design.md`。不要把尚未验证的平台或模型行为描述成已通过测试。
+已实现本地 stdio MCP 和 Antigravity App / CLI 插件包装。先阅读 `README.md` 和 `docs/design.md`。不要把尚未验证的平台或模型行为描述成已通过测试。
 
 ## 必须保留的产品边界
 
@@ -24,4 +24,7 @@
 - 不将 API Key、pi 凭据、个人运行日志或会话文件提交到仓库。
 - 模型输出、测试执行和审查意见由主模型判断；本工具正常返回不等于代码通过验收。
 - `npm test` 为离线测试；`npm run validate:agy` 为插件结构校验；`npm run test:live` 会真实调用模型并消耗额度，需明确告知。
-- `npm run install:agy` 会安装或更新本机插件，保留已有个人模型配置。不替用户放宽 agy 权限，不提交个人配置与运行记录。
+- `npm run install:app` / `node install.cjs` 不依赖 agy CLI；`npm run install:agy` 使用官方 CLI。两者均保留个人配置，不放宽宿主权限。
+- 插件模式优先使用宿主注入的 `PLUGIN_DATA`，不猜测其物理位置。`PLUGIN_ROOT` 是可替换代码目录，不存放用户配置。
+- 保持发行 ZIP 可移植；仅本机安装副本固定 Node 路径。Windows pi 通过本机 JavaScript 入口或原生可执行文件启动，不拼接任务为 shell 字符串。
+- Windows CI、真实 pi CLI 无模型测试、真实模型调用和桌面 App 验收必须分别报告。

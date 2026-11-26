@@ -31,7 +31,7 @@ Optional flags: `--target /absolute/plugin-directory` and
 ## Configuration and updates
 
 The host supplies `PLUGIN_ROOT` (replaceable code) and `PLUGIN_DATA` (persistent
-writable data). On first MCP start, the server creates:
+writable data). Config is initialized on first MCP start; state is stored when tasks run:
 
     ${PLUGIN_DATA}/config.json
     ${PLUGIN_DATA}/state/

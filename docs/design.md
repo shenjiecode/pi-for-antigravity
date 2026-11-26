@@ -1,6 +1,6 @@
 # pi-agents-mcp 设计文档
 
-> 状态：v0.1 已实现本地 stdio MCP，并提供 agy 插件包装。安装方式见 `README.md`，验证范围见 `docs/verification.md`。
+> 状态：v0.2 已实现本地 stdio MCP、Antigravity App / CLI 安装包、宿主数据目录配置和 Windows pi 启动适配。安装方式见 `README.md`，验证范围见 `docs/verification.md`。
 >
 > 不绑定 agy、GLM 或任何主模型。最新要求已落实：插件一起安装 MCP 与委派 rules；执行器和 Reviewer 都不加载 pi 扩展或嵌套 MCP。
 
@@ -198,9 +198,15 @@ MCP 客户端通过 `command` 和 `args` 启动本地程序，以 stdin/stdout �
 
 ### 5.1 配置入口
 
-配置入口依次为 `--config`、`PI_AGENTS_CONFIG`、`$XDG_CONFIG_HOME/pi-agents-mcp/config.json`；未设置 XDG 时使用 `~/.config/pi-agents-mcp/config.json`。安装器只在配置文件不存在时创建示例。
+配置入口依次为 `--config`、`PI_AGENTS_CONFIG`、宿主 `${PLUGIN_DATA}/config.json`、独立运行的用户配置目录。
 
-- `pi.command`：pi 可执行文件名或绝对路径，默认 `pi`。
+- 插件模式不猜测宿主数据目录；由 Antigravity 注入 `PLUGIN_DATA`。`PLUGIN_ROOT` 只存可替换的代码。
+- 初次连接仅在默认插件配置不存在时初始化：优先复制旧独立配置，否则复制随包示例。显式指定的配置缺失时直接报错。
+- 导入旧配置时解析原相对路径，保留原配置和原状态目录，避免破坏已返回的会话 ID；不自动搬历史记录。
+- 独立模式：Linux/macOS 使用 `~/.config/pi-agents-mcp/config.json`；Windows 使用 `%APPDATA%\\pi-agents-mcp\\config.json`。仍支持 XDG 覆盖。
+- 配置通过完整临时文件发布，避免多个宿主同时初次启动读到半份 JSON；不是任务锁或工作区写入限制。
+
+- `pi.command`：本机 pi 命令、原生可执行文件或 JavaScript 入口，默认 `pi`；Windows 启动适配见第 8.6 节。
 - `pi.agentDir`：可选，沿用 pi 的配置目录机制；省略时不覆盖 pi 的常规目录选择。
 - `stateDir`：可选，指定会话与本地输出目录。
 - `roles.executor`：执行器模型、思考强度与附加提示词。
@@ -306,7 +312,8 @@ CLI 启动时明确关闭自动扩展与 MCP 加载，并跳过可执行的项�
 - 执行器：默认新会话，可显式续接。
 - Reviewer：每次新会话，不接受执行器会话 ID。
 - 会话保存优先复用 pi 自己的机制，不自建对话数据库。
-- 会话和临时审查材料位于项目外的用户状态目录，例如 `$XDG_STATE_HOME/pi-agents-mcp/`；未设置 XDG 时可使用 `~/.local/state/pi-agents-mcp/`。
+- 插件新安装默认将状态放在 `${PLUGIN_DATA}/state/`；从 v0.1 导入的配置继续引用旧状态目录。
+- 独立运行默认使用 `$XDG_STATE_HOME/pi-agents-mcp/` 或 `~/.local/state/pi-agents-mcp/`；Windows 默认 `%LOCALAPPDATA%\\pi-agents-mcp\\`。`stateDir` 可显式指定。
 - 本地记录用于续接和按需排查，不用于错误指纹、失败计数或程序化质量判定。
 - 主模型无需先读取日志才能决定下一步。
 
@@ -388,20 +395,35 @@ Antigravity 官方文档提供按 MCP 工具配置 `background: "always"` 的能
 
 工具描述和 rules 不能保证所有宿主每次都作出相同的委派选择。已在本机 agy 验证：主模型知道保留架构与规划判断、将批量执行工作委派出去、Review 可选且可合并，同时继续使用 Browser 和其他 subagent。
 
-### 8.5 agy 插件包装与便捷安装
+### 8.5 Antigravity App / CLI 插件安装
 
-通用 MCP 核心不依赖 agy。`integrations/antigravity/` 只包含 manifest、MCP 配置、一条短 `always_on` rule 和说明；没有 agents、skills 或 hooks。
+通用 MCP 核心不依赖 agy。插件只注册一个 MCP 和一条短 `always_on` rule，没有 agents、skills 或 hooks。
 
-- `npm run build:plugin` 生成 `build/antigravity/`，包含独立 `server.cjs` 及第三方许可，无需运行时 `node_modules`。
-- MCP 配置使用官方 `${PLUGIN_ROOT}` 变量定位 bundle。服务器 key 为 `pi`，宿主命名空间为 `pi-agents-mcp_pi`。
-- `npm run install:agy` 构建、校验后使用官方 CLI 安装；为本机固定 Node 路径，只在个人配置缺失时创建模型示例。
-- 安装位置为 `~/.gemini/config/plugins/pi-agents-mcp/`，是可替换副本。更新源码后重新安装，不把个人配置放在插件目录。
-- 模型配置位于外部用户配置目录，已验证重复安装不会覆盖。
-- 使用 `agy plugin disable/uninstall pi-agents-mcp` 停用或卸载。插件不修改主模型、已有全局规则和原生 subagent。
-- rules 只建议何时委派和按需审查，不拦截工具、不强制流程。
-- 不自动放宽 agy 权限。交互模式按宿主提示授权；headless 验证仅临时允许 `mcp(pi-agents-mcp_pi/review)`。
+- `npm run build:plugin` 生成 `build/antigravity/`，包含独立 `server.cjs`、`install.cjs`、配置示例和第三方许可，无需运行时 `node_modules`。
+- `npm run package:plugin` 生成 ZIP 与 SHA-256；发行模板始终使用 `node` 与 `${PLUGIN_ROOT}/server.cjs`，不写入开发机绝对路径。
+- 解压后执行 `node install.cjs`，或从源码运行 `npm run install:app`，直接安装到用户插件目录，不依赖 agy CLI。官方文档支持 App 从该目录发现插件。
+- `npm run install:agy` 仍使用官方 CLI 校验和安装，在临时副本中个性化路径，不修改发行模板。
+- 仅本机安装副本固定当前 Node 路径。更新保留外部自定义配置选择，普通插件配置留在宿主的 `PLUGIN_DATA`。
+- 宿主命名空间为 `pi-agents-mcp_pi`，工具配置保持 eager 与后台运行。
+- App 可在 Customizations → Installed 管理插件；CLI 使用 `/plugin` 或 `agy plugin disable/uninstall`。
+- 安装器不改主模型、原生 subagent、已有全局规则和权限。用户按宿主提示授权；无界面验证使用精确的临时 MCP allow 规则。
+- 安装器不删除个人数据；不替宿主承诺卸载后必然保留 `PLUGIN_DATA`。卸载前可备份。
 
-插件遵循官方 Build plugins、Rules、Plugins、Customization discovery 文档，并通过 `agy plugin validate --strict`。当前源码仓库不含预构建发布包，不能直接把源码 GitHub URL 当成可运行插件安装。
+源码 GitHub URL 不包含预构建入口，应使用 ZIP 或先构建安装。App 与 CLI 的实际 `PLUGIN_DATA` 不保证相同；需要共享时显式指定同一外部配置。
+
+### 8.6 Windows 本机 pi 启动
+
+MCP 调用运行它的机器上的 pi，不自动进入 WSL，也不连接开发机。
+
+- 默认按 PATH 查找。Windows 额外检查 pi 配置目录的 `bin`、`%APPDATA%\\npm` 和当前 Node 目录，以处理桌面进程 PATH 缺失。
+- 官方托管安装通过相邻的 `pi-launcher.js` 启动，仍由 pi 选择当前安装版本。
+- npm 的 `pi.cmd` / `pi.bat` 根据相邻包的 `package.json`、`bin.pi` 找到真实 JavaScript 入口，不执行或解析 shell 命令字符串。
+- 显式 JavaScript 入口通过当前 Node 执行；原生可执行文件正常启动。未知 shell 包装脚本报错，用户可指定实际入口。
+- 参数仍是数组，任务仍经 stdin；包含空格、中文和 shell 特殊字符的路径不通过字符串拼接执行。
+- 凭据由该机器的 pi 读取，两个角色继续关闭所有扩展和嵌套 MCP。
+- Windows 的 Git / Git Bash 配置遵循 pi 官方 Windows 文档；不另造 shell 环境。
+
+Windows CI 验证进程、参数、路径、取消、安装和 MCP 链路，不能替代真实 Windows 桌面 App UI 与实际模型验收。
 
 ## 9. 现有项目参考与取舍
 
@@ -430,7 +452,7 @@ Antigravity 官方文档提供按 MCP 工具配置 `background: "always"` 的能
 4. 执行器完整执行能力、新会话及显式续接。
 5. Reviewer 独立只读会话和基本 diff 材料准备。
 6. 支持独立调用并发，不自建任务队列。
-7. 提供 agy 插件包装、安装脚本、示例配置和简短委派规则。
+7. 提供 App / CLI 插件包装、无 CLI 安装器、ZIP 打包、宿主数据配置迁移和简短委派规则。
 
 ### 10.2 实现时需要验证的事项
 
@@ -466,7 +488,9 @@ Antigravity 官方文档提供按 MCP 工具配置 `background: "always"` 的能
 - 本机 agy：实现验证时为 `1.5.18`，初次设计核查时为 `1.5.17`。
 - 已完成 pi CLI、stdio MCP、会话续接、只读工具和插件实际调用验证。
 - GLM-5.3-Flash 完成写文件和测试；GLM-5.4 找到故意放入的缺陷，Review 前后文件内容未变。
-- agy 已加载 rules、识别两个工具并完成后台 Review；完整验证范围见 `docs/verification.md`。
+- v0.1 已通过 agy 后台 Review 验证；v0.2 已由 agy 启动新插件并创建宿主数据目录配置。本轮主模型因额度返回 429，未把这次对话记为完整成功。
+- v0.2 在标准 MCP 客户端中的真实 pi 执行、审查和旧会话续接均通过。
+- Windows / Linux CI 与未覆盖范围见 `docs/verification.md`。
 
 ### 11.2 仓库状态
 
@@ -479,7 +503,9 @@ GitHub 仓库为私有，尚未选择开源许可证或发布 npm 包。此状�
 - [MCP stdio transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio)：客户端启动本地子进程，使用标准流通信。
 - [Antigravity MCP](https://antigravity.google/docs/mcp?app=cli)：stdio 配置、工具后台运行、eager 加载与超时。
 - [Build plugins](https://antigravity.google/docs/build-plugins/)：插件目录、路径变量、安装和校验。
-- [Rules](https://antigravity.google/docs/rules/)、[Plugins](https://antigravity.google/docs/plugins/) 与 [Customization discovery](https://antigravity.google/docs/customization-discovery/)：规则加载、组件发现与启停。
+- [Rules](https://antigravity.google/docs/rules/)、[Plugins](https://antigravity.google/docs/plugins/) 与 [Customization discovery](https://antigravity.google/docs/customization-discovery/)：规则加载、App 手动安装、组件发现与启停。
+- [pi Windows](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/windows.md) 与 [官方 Windows 安装器](https://pi.dev/install.ps1)：原生命令环境及托管 launcher 布局。
+- [Node child_process](https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows)：Windows `.cmd` 不是可直接以 `shell: false` 运行的原生程序。
 - [Antigravity Custom subagents](https://antigravity.google/docs/subagents/)：原生子代理是可选组织方式，不是调用外部 pi 的必要条件。
 - [pi CLI Integration](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli-integration.md)：print、JSON、RPC 与 SDK 的区别。
 - [pi Command Line](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli.md)：会话、工具和资源加载参数。
