@@ -1,9 +1,10 @@
 {
   "mcpServers": {
     "pi": {
-      "command": "node",
+      "command": "npx",
       "args": [
-        "${PLUGIN_ROOT}/server.cjs"
+        "-y",
+        "pi-for-antigravity@0.2.0"
       ],
       "tools": {
         "execute": {

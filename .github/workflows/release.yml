@@ -43,10 +43,10 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         working-directory: release-assets
         run: |
-          sha256sum --check "pi-agents-mcp-${RELEASE_TAG#v}.zip.sha256"
+          sha256sum --check "pi-for-antigravity-${RELEASE_TAG#v}.zip.sha256"
           flags=()
           if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_TAG" \
-            "pi-agents-mcp-${RELEASE_TAG#v}.zip" \
-            "pi-agents-mcp-${RELEASE_TAG#v}.zip.sha256" \
+            "pi-for-antigravity-${RELEASE_TAG#v}.zip" \
+            "pi-for-antigravity-${RELEASE_TAG#v}.zip.sha256" \
             --verify-tag --draft --title "$RELEASE_TAG" --generate-notes "${flags[@]}"

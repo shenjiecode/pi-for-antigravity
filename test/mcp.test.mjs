@@ -87,7 +87,7 @@ test("standalone plugin bundle runs without its source checkout", async t => {
   const output = await buildPlugin();
   const plugin = JSON.parse(await readFile(join(output, "plugin.json"), "utf8"));
   const mcp = JSON.parse(await readFile(join(output, "mcp_config.json"), "utf8"));
-  assert.equal(plugin.name, "pi-agents-mcp");
+  assert.equal(plugin.name, "pi-for-antigravity");
   assert.equal(mcp.mcpServers.pi.args[0], "$" + "{PLUGIN_ROOT}/server.cjs");
   assert.equal(mcp.mcpServers.pi.tools.execute.background, "always");
   const rule = await readFile(join(output, "rules/pi-delegation.md"), "utf8");

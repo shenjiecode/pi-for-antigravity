@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { expandPath, loadConfig } from "./config.js";
 import { resolvePiLaunch } from "./pi-launch.js";
 
-const pluginName = "pi-agents-mcp";
+const pluginName = "pi-for-antigravity";
 export function pluginDirectory(): string { return join(homedir(), ".gemini", "config", "plugins", pluginName); }
 async function installedConfig(directory: string): Promise<string | undefined> {
   try { await stat(directory); }
@@ -24,7 +24,7 @@ export async function installPlugin(source: string, target = pluginDirectory(), 
   source = await realpath(source);
   target = resolve(target);
   const manifest = JSON.parse(await readFile(join(source, "plugin.json"), "utf8"));
-  if (manifest.name !== pluginName) throw new Error("Not a Pi Agents plugin bundle: " + source);
+  if (manifest.name !== pluginName) throw new Error("Not a Pi for Antigravity plugin bundle: " + source);
   for (const file of ["server.cjs", "mcp_config.json", "config.example.json", "rules/pi-delegation.md"]) {
     if (!(await stat(join(source, file))).isFile()) throw new Error("Incomplete plugin bundle: " + file);
   }
@@ -33,7 +33,7 @@ export async function installPlugin(source: string, target = pluginDirectory(), 
   const config = options.config ? expandPath(options.config) : remembered;
   if (config) await loadConfig(config);
   await mkdir(dirname(target), { recursive: true });
-  const stage = await mkdtemp(join(dirname(target), ".pi-agents-install-"));
+  const stage = await mkdtemp(join(dirname(target), ".pi-for-antigravity-install-"));
   const backup = target + ".backup-" + randomUUID();
   let moved = false;
   try {

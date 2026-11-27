@@ -29,10 +29,13 @@ jobs:
       - name: Check real installed pi launcher
         run: node scripts/check-pi.mjs
       - run: npm run package:plugin
+      - name: Verify npm tarball contents
+        run: npm pack --dry-run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plugin-${{ matrix.os }}-node-${{ matrix.node }}
+          retention-days: 7
           if-no-files-found: error
           path: |
-            build/pi-agents-mcp-*.zip
-            build/pi-agents-mcp-*.sha256
+            build/pi-for-antigravity-*.zip
+            build/pi-for-antigravity-*.sha256

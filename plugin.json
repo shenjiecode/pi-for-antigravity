@@ -1,15 +1,24 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
-  "name": "pi-agents-mcp",
+  "name": "pi-for-antigravity",
   "displayName": "Pi for Antigravity",
   "version": "0.2.0",
   "license": "MIT",
   "logo": "assets/logo.png",
   "description": "Delegate execution-heavy work and optional independent read-only code review to your local pi CLI.",
   "author": {
-    "name": "Jay Shen"
+    "name": "Jay Shen",
+    "url": "https://github.com/shenjiecode"
   },
+  "homepage": "https://github.com/shenjiecode/pi-for-antigravity#readme",
   "repository": "https://github.com/shenjiecode/pi-for-antigravity",
+  "keywords": [
+    "pi",
+    "mcp",
+    "code-review",
+    "delegation",
+    "coding-agent"
+  ],
   "suggestedPrompts": [
     "Delegate the bulk scan and multi-file edits to pi execute; keep planning and final judgment yourself.",
     "Use pi review to inspect these changes and decide which findings to act on."

@@ -1,8 +1,10 @@
-import { access, link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, link, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, posix, resolve, win32 } from "node:path";
 import { z } from "zod";
+
+const appName = "pi-for-antigravity";
 
 export const thinkingSchema = z.enum(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const roleSchema = z.object({
@@ -33,24 +35,24 @@ export function standalonePaths(platform = process.platform, env = process.env, 
   const path = platform === "win32" ? win32 : posix;
   if (platform === "win32") {
     return {
-      config: path.join(env.XDG_CONFIG_HOME || env.APPDATA || path.join(home, "AppData", "Roaming"), "pi-agents-mcp", "config.json"),
-      state: path.join(env.XDG_STATE_HOME || env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "pi-agents-mcp"),
+      config: path.join(env.XDG_CONFIG_HOME || env.APPDATA || path.join(home, "AppData", "Roaming"), appName, "config.json"),
+      state: path.join(env.XDG_STATE_HOME || env.LOCALAPPDATA || path.join(home, "AppData", "Local"), appName),
     };
   }
   return {
-    config: path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "pi-agents-mcp", "config.json"),
-    state: path.join(env.XDG_STATE_HOME || path.join(home, ".local", "state"), "pi-agents-mcp"),
+    config: path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), appName, "config.json"),
+    state: path.join(env.XDG_STATE_HOME || path.join(home, ".local", "state"), appName),
   };
 }
 export function defaultConfigPath(): string {
-  if (process.env.PI_AGENTS_CONFIG) return expandPath(process.env.PI_AGENTS_CONFIG);
+  if (process.env.PI_FOR_ANTIGRAVITY_CONFIG) return expandPath(process.env.PI_FOR_ANTIGRAVITY_CONFIG);
   if (process.env.PLUGIN_DATA) return join(expandPath(process.env.PLUGIN_DATA), "config.json");
   return standalonePaths().config;
 }
 export async function loadConfig(path: string): Promise<Config> {
   let raw: string;
   try { raw = await readFile(path, "utf8"); }
-  catch { throw new Error("Cannot read config: " + path + ". Create it from config.example.json or examples/config.json."); }
+  catch { throw new Error("Cannot read config: " + path + ". Create it from config.example.json."); }
   const parsed = configSchema.parse(JSON.parse(raw.replace(/^\uFEFF/, "")));
   const resolved = resolve(path);
   const base = dirname(resolved);
@@ -64,14 +66,25 @@ async function exists(path: string): Promise<boolean> {
   try { await access(path); return true; }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
 }
+async function findExampleConfig(): Promise<string | undefined> {
+  const candidates: string[] = [];
+  if (process.env.PLUGIN_ROOT) candidates.push(join(process.env.PLUGIN_ROOT, "config.example.json"));
+  if (process.argv[1]) {
+    const entry = await realpath(process.argv[1]).catch(() => resolve(process.argv[1]!));
+    candidates.push(resolve(dirname(entry), "config.example.json"), resolve(dirname(entry), "..", "config.example.json"));
+  }
+  for (const candidate of candidates) {
+    if (await exists(candidate)) return candidate;
+  }
+}
 
 export async function prepareConfig(explicit?: string): Promise<string> {
   const path = explicit ? expandPath(explicit) : defaultConfigPath();
-  if (explicit || process.env.PI_AGENTS_CONFIG || !process.env.PLUGIN_DATA) return path;
+  if (explicit || process.env.PI_FOR_ANTIGRAVITY_CONFIG || !process.env.PLUGIN_DATA) return path;
   if (await exists(path)) return path;
-  const root = process.env.PLUGIN_ROOT;
-  if (!root) throw new Error("PLUGIN_ROOT is needed to initialize plugin config at " + path);
-  const example = configSchema.parse(JSON.parse(await readFile(join(root, "config.example.json"), "utf8")));
+  const examplePath = await findExampleConfig();
+  if (!examplePath) throw new Error("Cannot find config.example.json to initialize plugin config at " + path);
+  const example = configSchema.parse(JSON.parse(await readFile(examplePath, "utf8")));
   const value = { ...example, stateDir: "./state" };
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = join(dirname(path), ".config-" + randomUUID() + ".tmp");
@@ -80,6 +93,6 @@ export async function prepareConfig(explicit?: string): Promise<string> {
     try { await link(temporary, path); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === "EEXIST") return path; throw error; }
   } finally { await rm(temporary, { force: true }); }
-  console.error("[pi-agents-mcp] Initialized config: " + path);
+  console.error("[pi-for-antigravity] Initialized config: " + path);
   return path;
 }

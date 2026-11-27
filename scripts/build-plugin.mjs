@@ -9,7 +9,13 @@ export async function buildPlugin(output = join(root, "build", "antigravity")) {
   await checkVersion(root);
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
-  await cp(join(root, "integrations", "antigravity"), output, { recursive: true });
+  for (const item of ["plugin.json", "assets", "rules", "config.example.json", "README.md", "zh.md", "LICENSE"]) {
+    await cp(join(root, item), join(output, item), { recursive: true });
+  }
+  const mcp = JSON.parse(await readFile(join(root, "mcp_config.json"), "utf8"));
+  mcp.mcpServers.pi.command = "node";
+  mcp.mcpServers.pi.args = ["$" + "{PLUGIN_ROOT}/server.cjs"];
+  await writeFile(join(output, "mcp_config.json"), JSON.stringify(mcp, null, 2) + "\n");
   await build({
     entryPoints: [join(root, "src", "index.ts")],
     outfile: join(output, "server.cjs"), bundle: true, platform: "node",
@@ -20,9 +26,6 @@ export async function buildPlugin(output = join(root, "build", "antigravity")) {
     outfile: join(output, "install.cjs"), bundle: true, platform: "node",
     format: "cjs", target: "node22", legalComments: "inline", logLevel: "warning",
   });
-  await cp(join(root, "examples", "config.json"), join(output, "config.example.json"));
-  await cp(join(root, "LICENSE"), join(output, "LICENSE"));
-  // Bundle package license notices alongside the standalone server.
   const lock = JSON.parse(await readFile(join(root, "package-lock.json"), "utf8"));
   const notices = [];
   for (const path of Object.keys(lock.packages || {}).filter(p => p.startsWith("node_modules/"))) {
@@ -30,7 +33,7 @@ export async function buildPlugin(output = join(root, "build", "antigravity")) {
     if (pkg.dev || pkg.optional) continue;
     for (const name of ["LICENSE", "LICENSE.md", "LICENSE.txt", "license", "license.md"]) {
       try { notices.push("=== " + path + " (" + pkg.version + ") ===\n" + await readFile(join(root, path, name), "utf8")); break; }
-      catch { /* Different packages use different license names. */ }
+      catch { /* Try next standard license filename. */ }
     }
   }
   await writeFile(join(output, "THIRD_PARTY_NOTICES.txt"), notices.join("\n\n"));

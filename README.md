@@ -1,10 +1,10 @@
 # Pi for Antigravity
 
-<img src="integrations/antigravity/assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
+<img src="assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
 
 [English](README.md) · [简体中文](zh.md)
 
-Unofficial Antigravity App / CLI plugin bridging Antigravity to your **existing local `pi` CLI** over stdio MCP.
+Unofficial Antigravity App / CLI plugin and local stdio MCP bridging Antigravity to your **existing local `pi` CLI**.
 
 - **`execute`** — delegate broad codebase search, multi-file edits/refactors, tests, and log analysis to `pi`.
 - **`review`** — optional, fresh, read-only code review of working-tree changes against a Git baseline (default `HEAD`) plus untracked files.
@@ -23,34 +23,31 @@ Antigravity → local stdio MCP → local pi CLI → your configured model provi
 
 ## Install
 
-### Antigravity App (ZIP)
+### Option 1: Official Antigravity CLI (`agy`)
 
-Download `pi-agents-mcp-<version>.zip` from [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases), extract it, enter `pi-agents-mcp/`, and run:
+```bash
+agy plugin install https://github.com/shenjiecode/pi-for-antigravity
+```
+
+Installs directly from GitHub and launches the MCP server via `npx -y pi-for-antigravity@<version>`.
+
+### Option 2: npm one-liner (Antigravity App & CLI, pinned Node)
+
+```bash
+npx pi-for-antigravity install
+```
+
+Installs a self-contained copy (`server.cjs`) pinned to your local Node executable into `~/.gemini/config/plugins/pi-for-antigravity/` (Windows: `%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`). Supports `--config /abs/path/config.json` and `--target /abs/path/plugin-dir`.
+
+### Option 3: GitHub Release ZIP (offline / no npm)
+
+Download `pi-for-antigravity-<version>.zip` from [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases), extract it, enter `pi-for-antigravity/`, and run:
 
 ```bash
 node ./install.cjs
 ```
 
-No `agy` CLI or `npm install` is needed. Default install directory:
-
-- Windows: `%USERPROFILE%\.gemini\config\plugins\pi-agents-mcp\`
-- Linux/macOS: `~/.gemini/config/plugins/pi-agents-mcp/`
-
-Restart Antigravity App and enable the plugin under **Customizations → Installed** if needed.
-
-Optional flags: `--config /abs/path/config.json` (must exist), `--target /abs/path/plugin-dir`.
-
-### From source
-
-```bash
-gh repo clone shenjiecode/pi-for-antigravity
-cd pi-for-antigravity
-npm ci
-npm run install:app    # App plugin directory
-# or: npm run install:agy  # validate & install via agy CLI
-```
-
-Update by re-running the installer; your personal config and custom `--config` selection are preserved. Disable or uninstall via **Customizations → Installed** or `agy plugin disable|uninstall pi-agents-mcp`.
+Restart Antigravity App and check **Customizations → Installed**. Update by re-running the installer; personal config is preserved. Disable or uninstall via **Customizations → Installed** or `agy plugin disable|uninstall pi-for-antigravity`.
 
 ## Configuration
 
@@ -84,7 +81,7 @@ Find the active config path in MCP initialization instructions, startup stderr, 
 - `pi.command`: command name, native executable, or `.js`/`.mjs`/`.cjs` entry. `pi.agentDir` optionally overrides `PI_CODING_AGENT_DIR`.
 - `roles.<name>`: `provider`, `model`, `thinking`, and optional `prompt`. Set `"reviewer": { "enabled": false }` and reconnect MCP to hide `review`.
 - New calls reload config; resumed executor sessions keep their saved settings.
-- Config precedence: `--config` → `PI_AGENTS_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone default (`~/.config/pi-agents-mcp/config.json` on Linux/macOS; `%APPDATA%\pi-agents-mcp\config.json` on Windows; XDG overrides supported). Relative paths resolve from the config file's directory.
+- Config precedence: `--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone default (`~/.config/pi-for-antigravity/config.json` on Linux/macOS; `%APPDATA%\pi-for-antigravity\config.json` on Windows; XDG overrides supported). Relative paths resolve from the config file's directory.
 - **Windows `pi` lookup**: checks `PATH`, `%USERPROFILE%\.pi\agent\bin`, `%APPDATA%\npm`, and Node's directory. Managed `pi-launcher.js` and npm `pi.cmd` shims launch their JS entry directly under Node without `cmd.exe`.
 
 ## Tools & scope
@@ -96,19 +93,20 @@ Find the active config path in MCP initialization instructions, startup stderr, 
 
 - Both roles run `pi --print --no-extensions --no-mcp` (provider-extension-only models are unsupported).
 - Long results truncate at 24,000 chars inline; full text is saved at `output_path`.
-- Antigravity registers the server as `pi-agents-mcp_pi` with eager loading and host background execution. In headless `agy`, allow tools explicitly via `--settings '{"permissions":{"allow":["mcp(pi-agents-mcp_pi/review)"]}}'`.
+- Antigravity registers the server as `pi-for-antigravity_pi` with eager loading and host background execution. In headless `agy`, allow tools explicitly via `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`.
 - Scope limits: no bundled `pi`/SDK, no credential/account management, no workflow/retry loops, and no remote/WSL bridge.
 
 ## Standalone MCP & development
 
-Run `npm run build && node dist/index.js --config /abs/path/config.json` over stdio for other MCP clients.
+Other stdio MCP clients can launch `npx -y pi-for-antigravity --config /abs/path/config.json` directly.
 
 ```bash
+npm ci
 npm run check          # version sync + TypeScript check
 npm test               # offline test suite
-npm run validate:agy   # validate plugin via agy CLI
+npm run validate:agy   # validate repo root and bundled plugin via agy CLI
 npm run package:plugin # build portable ZIP + SHA-256
 npm run test:live -- --config /abs/path/config.json  # calls real models
 ```
 
-Package/plugin IDs remain `pi-agents-mcp` for compatibility. See [design](docs/design.md), [verification](docs/verification.md), and [releasing](docs/releasing.md). Licensed under [MIT](LICENSE).
+See [design](docs/design.md), [verification](docs/verification.md), [releasing](docs/releasing.md), and [contributing](CONTRIBUTING.md). Licensed under [MIT](LICENSE).

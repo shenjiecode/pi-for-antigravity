@@ -13,7 +13,7 @@ function run(command, args) {
 }
 async function main() {
   const { values } = parseArgs({ options: { config: { type: "string" } }, strict: true });
-  const temporary = await mkdtemp(join(tmpdir(), "pi-agents-agy-"));
+  const temporary = await mkdtemp(join(tmpdir(), "pi-for-antigravity-agy-"));
   try {
     const { target, config } = await installPlugin(await buildPlugin(), join(temporary, "plugin"), {
       config: values.config, previous: pluginDirectory(),

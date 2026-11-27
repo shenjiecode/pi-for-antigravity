@@ -1,10 +1,10 @@
 # Pi for Antigravity
 
-<img src="integrations/antigravity/assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
+<img src="assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
 
 [English](README.md) · [简体中文](zh.md)
 
-非官方 Antigravity App / CLI 插件，通过本地 stdio MCP 将 Antigravity 连接到你**本机已有的 `pi` CLI**。
+非官方 Antigravity App / CLI 插件与本地 stdio MCP，将 Antigravity 连接到你**本机已有的 `pi` CLI**。
 
 - **`execute`**：把大范围代码搜索、多文件修改/重构、运行测试和日志分析委派给 `pi`。
 - **`review`**：可选的全新只读审查，基于 Git 基线（默认 `HEAD`）检查当前工作区改动及未跟踪文件。
@@ -23,34 +23,31 @@ Antigravity → 本地 stdio MCP → 本机 pi CLI → 你配置的模型服务
 
 ## 安装
 
-### Antigravity App（ZIP 安装包）
+### 方式 1：Antigravity CLI 官方安装（`agy`）
 
-从 [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases) 下载 `pi-agents-mcp-<version>.zip`，解压后进入 `pi-agents-mcp/` 目录运行：
+```bash
+agy plugin install https://github.com/shenjiecode/pi-for-antigravity
+```
+
+直接从 GitHub 安装，并通过 `npx -y pi-for-antigravity@<version>` 启动 MCP 服务。
+
+### 方式 2：npm 一键安装（Antigravity App 与 CLI，固定本机 Node）
+
+```bash
+npx pi-for-antigravity install
+```
+
+将独立打包副本（`server.cjs`）安装到 `~/.gemini/config/plugins/pi-for-antigravity/`（Windows：`%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`）并固定当前 Node 路径。支持 `--config /abs/path/config.json` 与 `--target /abs/path/plugin-dir`。
+
+### 方式 3：GitHub Release ZIP（离线 / 无需 npm）
+
+从 [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases) 下载 `pi-for-antigravity-<version>.zip`，解压后进入 `pi-for-antigravity/` 目录运行：
 
 ```bash
 node ./install.cjs
 ```
 
-无需 `agy` CLI 或 `npm install`。默认安装路径：
-
-- Windows：`%USERPROFILE%\.gemini\config\plugins\pi-agents-mcp\`
-- Linux/macOS：`~/.gemini/config/plugins/pi-agents-mcp/`
-
-重启 Antigravity App，在 **Customizations → Installed** 确认插件已启用。
-
-可选参数：`--config /abs/path/config.json`（文件须存在）、`--target /abs/path/plugin-dir`。
-
-### 从源码安装
-
-```bash
-gh repo clone shenjiecode/pi-for-antigravity
-cd pi-for-antigravity
-npm ci
-npm run install:app    # 安装到 App 插件目录
-# 或：npm run install:agy  # 通过 agy CLI 校验并安装
-```
-
-更新时重新运行安装器即可，个人配置与自定义 `--config` 路径会自动保留。停用或卸载可在 **Customizations → Installed** 操作，或运行 `agy plugin disable|uninstall pi-agents-mcp`。
+重启 Antigravity App，在 **Customizations → Installed** 确认已启用。更新时重新运行安装器即可保留个人配置。停用或卸载可在 **Customizations → Installed** 操作，或运行 `agy plugin disable|uninstall pi-for-antigravity`。
 
 ## 配置
 
@@ -84,7 +81,7 @@ npm run install:app    # 安装到 App 插件目录
 - `pi.command`：命令名、原生可执行文件或 `.js`/`.mjs`/`.cjs` 入口；`pi.agentDir` 可选覆盖 `PI_CODING_AGENT_DIR`。
 - `roles.<name>`：`provider`、`model`、`thinking` 及可选 `prompt`。设 `"reviewer": { "enabled": false }` 并重连 MCP 可隐藏 `review`。
 - 新调用自动重载配置；续接执行器沿用原会话配置。
-- 配置优先级：`--config` → `PI_AGENTS_CONFIG` → `${PLUGIN_DATA}/config.json` → 独立默认路径（Linux/macOS 为 `~/.config/pi-agents-mcp/config.json`，Windows 为 `%APPDATA%\pi-agents-mcp\config.json`，支持 XDG 环境变量）。相对路径相对于配置文件目录解析。
+- 配置优先级：`--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → 独立默认路径（Linux/macOS 为 `~/.config/pi-for-antigravity/config.json`，Windows 为 `%APPDATA%\pi-for-antigravity\config.json`，支持 XDG 环境变量）。相对路径相对于配置文件目录解析。
 - **Windows `pi` 查找**：依次查找 `PATH`、`%USERPROFILE%\.pi\agent\bin`、`%APPDATA%\npm` 和 Node 目录；托管 `pi-launcher.js` 与 npm `pi.cmd` 会直接通过 Node 启动 JS 入口，不经 `cmd.exe`。
 
 ## 工具与范围
@@ -96,19 +93,20 @@ npm run install:app    # 安装到 App 插件目录
 
 - 两个角色均以 `pi --print --no-extensions --no-mcp` 启动（不支持依赖 provider 扩展的模型）。
 - 长输出内联截断为 24,000 字符，完整内容保存在 `output_path`。
-- Antigravity 命名空间为 `pi-agents-mcp_pi`，启用 eager 加载与宿主后台运行。headless `agy` 需显式放行权限，例如 `--settings '{"permissions":{"allow":["mcp(pi-agents-mcp_pi/review)"]}}'`。
+- Antigravity 命名空间为 `pi-for-antigravity_pi`，启用 eager 加载与宿主后台运行。headless `agy` 需显式放行权限，例如 `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`。
 - 边界：不捆绑 `pi`/SDK，不管理模型凭据或账号，不含自动返修/审批循环，不做远程或 WSL 桥接。
 
 ## 独立 MCP 与开发
 
-其他 stdio MCP 客户端可直接启动 `npm run build && node dist/index.js --config /abs/path/config.json`。
+其他 stdio MCP 客户端可直接启动 `npx -y pi-for-antigravity --config /abs/path/config.json`。
 
 ```bash
+npm ci
 npm run check          # 版本号一致性 + TypeScript 检查
 npm test               # 离线测试
-npm run validate:agy   # 使用 agy CLI 校验插件
+npm run validate:agy   # 使用 agy CLI 校验仓库根目录与打包插件
 npm run package:plugin # 生成可移植 ZIP 与 SHA-256
 npm run test:live -- --config /abs/path/config.json  # 消耗真实模型额度
 ```
 
-为兼容历史安装，包名与插件 ID 保持 `pi-agents-mcp`。详见 [设计说明](docs/design.md)、[验证记录](docs/verification.md) 和 [发布指南](docs/releasing.md)。采用 [MIT](LICENSE) 许可。
+详见 [设计说明](docs/design.md)、[验证记录](docs/verification.md)、[发布指南](docs/releasing.md) 和 [贡献指南](CONTRIBUTING.md)。采用 [MIT](LICENSE) 许可。

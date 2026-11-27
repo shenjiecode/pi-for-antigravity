@@ -9,11 +9,11 @@ const root = resolve(import.meta.dirname, "..");
 async function fixture(t, version = "0.2.0") {
   const dir = await mkdtemp(join(tmpdir(), "pi-release-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await mkdir(join(dir, "integrations/antigravity"), { recursive: true });
   await mkdir(join(dir, "src"));
   await writeFile(join(dir, "package.json"), JSON.stringify({ version }));
   await writeFile(join(dir, "package-lock.json"), JSON.stringify({ version, packages: { "": { version } } }));
-  await writeFile(join(dir, "integrations/antigravity/plugin.json"), JSON.stringify({ version }));
+  await writeFile(join(dir, "plugin.json"), JSON.stringify({ version }));
+  await writeFile(join(dir, "mcp_config.json"), JSON.stringify({ mcpServers: { pi: { command: "npx", args: ["-y", `pi-for-antigravity@${version}`] } } }));
   await writeFile(join(dir, "src/version.ts"), `export const VERSION = "${version}";\n`);
   return dir;
 }
@@ -26,7 +26,7 @@ test("release check accepts prereleases and rejects wrong tags", async t => {
   assert.equal(await checkVersion(dir, "v0.2.0-rc.1"), "0.2.0-rc.1");
   await assert.rejects(checkVersion(dir, "v0.2.0"), /Tag must be/);
 });
-for (const file of ["package-lock.json", "integrations/antigravity/plugin.json", "src/version.ts"]) {
+for (const file of ["package-lock.json", "plugin.json", "mcp_config.json", "src/version.ts"]) {
   test(`release check rejects version drift in ${file}`, async t => {
     const dir = await fixture(t);
     await writeFile(join(dir, file), (await readFile(join(dir, file), "utf8")).replaceAll("0.2.0", "0.1.0"));

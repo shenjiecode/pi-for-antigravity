@@ -8,7 +8,7 @@ import { VERSION } from "./version.js";
 export async function createServer(configPath: string) {
   const config = await loadConfig(configPath);
   const runner = new Runner(configPath);
-  const server = new McpServer({ name: "pi-agents-mcp", version: VERSION }, {
+  const server = new McpServer({ name: "pi-for-antigravity", version: VERSION }, {
     instructions: "Delegates local execution (execute) and optional read-only diff review (review) to pi. Config file: " + configPath,
   });
   const prompt = z.string().min(1).describe("Goal, relevant constraints, expected outcome, and verification or review focus.");

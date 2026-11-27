@@ -1,4 +1,4 @@
-# AGENTS.md
+# Contributing
 
 Read `README.md` and `docs/design.md` first.
 
@@ -14,8 +14,8 @@ Read `README.md` and `docs/design.md` first.
 
 - Check current official `pi` docs before changing CLI flags.
 - Never commit API keys, `pi` credentials, logs, or session files.
+- Keep the repository root valid under `agy plugin validate --strict .` (do not add root `AGENTS.md`/`GEMINI.md` files that trigger loader warnings).
 - `npm run check` and `npm test` are offline; `npm run validate:agy` needs `agy`; `npm run test:live` calls real models and spends quota (disclose before running).
 - Prefer host `PLUGIN_DATA` for user config/state; keep `PLUGIN_ROOT` replaceable and release ZIPs portable (pin Node only in installed copies).
 - On Windows, launch JS entries via Node or native executables with `shell: false` — never build shell command strings from task input.
-- Keep `README.md` ↔ `zh.md` and `integrations/antigravity/README.md` ↔ `zh.md` aligned; retain MIT and third-party license notices in builds.
-- Do not rename package/plugin IDs (`pi-agents-mcp`) without explicit approval. Report offline CI, CLI-only startup, real model calls, and App UI checks accurately without conflating them.
+- Keep `README.md` ↔ `zh.md` aligned and retain MIT and third-party license notices in builds.
