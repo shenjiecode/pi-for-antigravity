@@ -1,0 +1,52 @@
+name: Release draft
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check tag version and main ancestry
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/check-version.mjs "$RELEASE_TAG"
+          git merge-base --is-ancestor HEAD origin/main
+  tests:
+    needs: version
+    uses: ./.github/workflows/test.yml
+  draft:
+    needs: [version, tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-ubuntu-latest-node-24
+          path: release-assets
+      - name: Verify checksum and create draft (never replace assets)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        working-directory: release-assets
+        run: |
+          sha256sum --check "pi-agents-mcp-${RELEASE_TAG#v}.zip.sha256"
+          flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" \
+            "pi-agents-mcp-${RELEASE_TAG#v}.zip" \
+            "pi-agents-mcp-${RELEASE_TAG#v}.zip.sha256" \
+            --verify-tag --draft --title "$RELEASE_TAG" --generate-notes "${flags[@]}"

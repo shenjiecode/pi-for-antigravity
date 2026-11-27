@@ -1,9 +1,30 @@
+# Dependencies and generated output
 node_modules/
-dist/
-build/
+/dist/
+/build/
+/coverage/
+*.tsbuildinfo
+
+# Personal configuration, credentials, and run/session records
 *.local.json
+/config.json
+/pi-agents.config.json
 .env
 .env.*
 !.env.example
-.runtime/
-coverage/
+/.runtime/
+/state/
+
+# Local diagnostic logs
+/*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS and editor temporary files (not shared editor configuration)
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~

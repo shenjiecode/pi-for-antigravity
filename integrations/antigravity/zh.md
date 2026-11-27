@@ -80,7 +80,7 @@ npm run install:app
 
 App 中使用 Installed 面板停用或卸载；CLI 使用 `agy plugin disable pi-agents-mcp` / `agy plugin uninstall pi-agents-mcp`。本安装器不删除个人配置或会话，但宿主的数据清理规则不由本项目控制，有需要时卸载前备份。
 
-v0.2 验证记录中，Windows CI 的 38 项离线测试通过；Linux 36 项通过、2 项 Windows 专属测试跳过。两边均在无模型调用的情况下启动了真实 pi `1.5.2`，Linux 真实模型执行与审查通过。Windows 真实模型调用和桌面 App 验收尚未完成；v0.2 完整 agy 对话复测因额度不足（429）阻塞。
+复现方法和平台验证结果见下方验证记录。Windows 真实模型调用和桌面 App 验收尚未完成；v0.2 完整 agy 对话复测因额度不足（429）阻塞。
 
 详情见[仓库中文说明](https://github.com/shenjiecode/pi-for-antigravity/blob/main/zh.md)与[验证记录](https://github.com/shenjiecode/pi-for-antigravity/blob/main/docs/verification.md)。仓库当前为私有，需要访问权限。
 

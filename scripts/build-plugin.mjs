@@ -2,9 +2,11 @@ import { build } from "esbuild";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkVersion } from "./check-version.mjs";
 
 export const root = resolve(import.meta.dirname, "..");
 export async function buildPlugin(output = join(root, "build", "antigravity")) {
+  await checkVersion(root);
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
   await cp(join(root, "integrations", "antigravity"), output, { recursive: true });

@@ -80,7 +80,7 @@ Or use `npm run install:agy` for official CLI validation/installation. The sourc
 
 Disable/uninstall in the App's Installed panel, or with `agy plugin disable pi-agents-mcp` / `agy plugin uninstall pi-agents-mcp`. This installer does not delete personal config/sessions. Back up host-managed data before uninstalling if needed; host cleanup policies are outside this project's control.
 
-The recorded v0.2 Windows CI passed 38 offline tests; Linux passed 36 with 2 Windows-only skips. Both launched real pi `1.5.2` without model calls. Linux model-backed execution/review passed. Windows real-model calls and desktop App acceptance remain unverified; the full v0.2 agy conversation retest was quota-blocked (429).
+See the verification record below for reproducible checks and platform evidence. Windows real-model calls and desktop App acceptance remain unverified; the full v0.2 agy conversation retest was quota-blocked (429).
 
 See the [repository README](https://github.com/shenjiecode/pi-for-antigravity/blob/main/README.md) and [verification record](https://github.com/shenjiecode/pi-for-antigravity/blob/main/docs/verification.md). Repository access is currently private.
 

@@ -12,7 +12,8 @@
   },
   "scripts": {
     "build": "tsc",
-    "check": "tsc --noEmit",
+    "check": "npm run check:version && tsc --noEmit",
+    "check:version": "node scripts/check-version.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:live": "npm run build && node scripts/smoke.mjs",
     "build:plugin": "node scripts/build-plugin.mjs",

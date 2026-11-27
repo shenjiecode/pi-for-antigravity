@@ -59,7 +59,7 @@ Antigravity → 本地 stdio MCP → 已安装的 pi CLI → 用户配置的模�
 
 ## 安装到 Antigravity App
 
-从 [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases) 下载 `pi-agents-mcp-0.2.0.zip`。仓库当前为私有，GitHub 下载需要访问权限。解压后进入其中的 `pi-agents-mcp` 目录：
+从 [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases) 下载对应版本的 `pi-agents-mcp-<version>.zip`。仓库当前为私有，GitHub 下载需要访问权限。解压后进入其中的 `pi-agents-mcp` 目录：
 
 ```powershell
 node .\install.cjs
@@ -213,6 +213,8 @@ agy plugin uninstall pi-agents-mcp
 
 ## 其他 MCP 客户端与开发
 
+在源码目录试用时，建议使用 `config.local.json`，将 `stateDir` 设为 `./.runtime` 或仓库外的绝对路径。本地配置、`.runtime/` 和根目录 `state/` 已忽略，任意自定义路径不会自动受到保护。不要提交凭据、会话或任务日志。
+
 ```bash
 npm ci
 npm run build
@@ -229,7 +231,7 @@ npm run package:plugin
 npm run test:live -- --config /absolute/path/config.json  # 消耗模型额度
 ```
 
-v0.2 验证记录中，Windows CI 的 38 项离线测试通过，Linux 36 项通过、2 项 Windows 专属测试跳过；两边均在无模型调用情况下启动了真实 pi `1.5.2`。Linux 真实模型执行与审查通过。**Windows 桌面 App UI 和 Windows 真实模型调用尚未验证**；v0.2 完整 agy 对话复测被宿主模型额度耗尽（429）阻塞。日期和证据见[验证记录](docs/verification.md)，不代表未来所有版本都已测试。
+复现方法和各平台验证结果见[验证记录](docs/verification.md)。**Windows 桌面 App UI 和 Windows 真实模型调用尚未验证**；v0.2 完整 agy 对话复测因宿主模型额度不足（429）阻塞。
 
 取消会尽力清理 pi 及可识别的子进程，不承诺清理已经主动脱离进程树的外部服务。
 
@@ -238,5 +240,6 @@ v0.2 验证记录中，Windows CI 的 38 项离线测试通过，Linux 36 项通
 项目采用 [MIT](LICENSE)，第三方依赖保留各自许可声明。仓库仍为私有；选择 MIT 不会自动公开仓库，也不会授予任何模型服务的使用权。
 
 - [设计与取舍](docs/design.md)（英文）
+- [发布准备](docs/releasing.md)（英文）
 - [验证记录](docs/verification.md)（英文）
 - [开发约定](AGENTS.md)（英文）

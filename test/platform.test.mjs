@@ -251,6 +251,15 @@ test("portable ZIP has checksums and no machine-local config paths", async t => 
   const zip = await packagePlugin(bundle, join(dir, "plugin.zip"));
   const bytes = await readFile(zip), files = unzipSync(bytes);
   const decoder = new TextDecoder();
+  // An exact distribution inventory catches accidental personal files and logs.
+  assert.deepEqual(Object.keys(files).sort(), [
+    "LICENSE", "README.md", "THIRD_PARTY_NOTICES.txt", "assets/logo.png",
+    "config.example.json", "install.cjs", "mcp_config.json", "plugin.json",
+    "rules/pi-delegation.md", "server.cjs", "zh.md",
+  ].map(name => "pi-agents-mcp/" + name).sort());
+  const notices = decoder.decode(files["pi-agents-mcp/THIRD_PARTY_NOTICES.txt"]);
+  assert.match(notices, /@modelcontextprotocol\/sdk/);
+  assert.match(notices, /zod/);
   assert.ok(files["pi-agents-mcp/install.cjs"]);
   assert.ok(files["pi-agents-mcp/server.cjs"]);
   assert.ok(files["pi-agents-mcp/config.example.json"]);

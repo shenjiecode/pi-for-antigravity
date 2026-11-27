@@ -59,7 +59,7 @@ Tested pi version: **1.5.2**. See [verification](docs/verification.md) for platf
 
 ## Install in Antigravity App
 
-Download `pi-agents-mcp-0.2.0.zip` from [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases). The repository is currently private, so GitHub downloads require access. Extract it, enter its `pi-agents-mcp` directory, and run:
+Download the release's `pi-agents-mcp-<version>.zip` from [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases). The repository is currently private, so GitHub downloads require access. Extract it, enter its `pi-agents-mcp` directory, and run:
 
 ```powershell
 node .\install.cjs
@@ -213,6 +213,8 @@ Our installer does not delete personal data. Host cleanup of `PLUGIN_DATA` on un
 
 ## Other MCP clients and development
 
+For checkout-local experiments, use `config.local.json` and set `stateDir` to `./.runtime` or an absolute directory outside the repository. Local config, `.runtime/`, and root `state/` are ignored; arbitrary custom paths are not automatically protected. Do not commit credentials, sessions, or task logs.
+
 ```bash
 npm ci
 npm run build
@@ -229,7 +231,7 @@ npm run package:plugin
 npm run test:live -- --config /absolute/path/config.json  # Uses provider quota
 ```
 
-Windows CI passed 38 offline tests; Linux passed 36 with 2 Windows-only skips in the recorded v0.2 verification. Both platforms launched real pi `1.5.2` without model calls. Linux real-model execution/review passed. **Windows desktop App UI and Windows real-model calls remain unverified**; the v0.2 full agy conversation retest was blocked by host-model quota (429). See [verification](docs/verification.md) for dates and evidence, not an implied test of every future version.
+See [verification](docs/verification.md) for reproducible checks and dated platform evidence. **Windows desktop App UI and Windows real-model calls remain unverified**; the full v0.2 agy conversation retest was blocked by host-model quota (429).
 
 Cancellation makes a best effort to stop pi and identifiable descendants; it cannot promise cleanup of processes that have detached into external services.
 
@@ -238,5 +240,6 @@ Cancellation makes a best effort to stop pi and identifiable descendants; it can
 [MIT](LICENSE). Third-party dependencies retain their own license notices. The repository remains private; choosing MIT does not itself publish it or grant model-provider access.
 
 - [Design and deliberate trade-offs](docs/design.md)
+- [Release preparation](docs/releasing.md)
 - [Verification record](docs/verification.md)
 - [Contributor instructions](AGENTS.md)
