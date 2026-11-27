@@ -14,7 +14,7 @@ async function fixture(t, version = "0.2.0") {
   await writeFile(join(dir, "package.json"), JSON.stringify({ version }));
   await writeFile(join(dir, "package-lock.json"), JSON.stringify({ version, packages: { "": { version } } }));
   await writeFile(join(dir, "integrations/antigravity/plugin.json"), JSON.stringify({ version }));
-  await writeFile(join(dir, "src/server.ts"), `new McpServer({ name: "pi-agents-mcp", version: "${version}" })`);
+  await writeFile(join(dir, "src/version.ts"), `export const VERSION = "${version}";\n`);
   return dir;
 }
 test("repository release versions agree", async () => {
@@ -26,7 +26,7 @@ test("release check accepts prereleases and rejects wrong tags", async t => {
   assert.equal(await checkVersion(dir, "v0.2.0-rc.1"), "0.2.0-rc.1");
   await assert.rejects(checkVersion(dir, "v0.2.0"), /Tag must be/);
 });
-for (const file of ["package-lock.json", "integrations/antigravity/plugin.json", "src/server.ts"]) {
+for (const file of ["package-lock.json", "integrations/antigravity/plugin.json", "src/version.ts"]) {
   test(`release check rejects version drift in ${file}`, async t => {
     const dir = await fixture(t);
     await writeFile(join(dir, file), (await readFile(join(dir, file), "utf8")).replaceAll("0.2.0", "0.1.0"));

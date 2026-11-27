@@ -5,13 +5,13 @@
   "version": "0.2.0",
   "license": "MIT",
   "logo": "assets/logo.png",
-  "description": "Delegate execution-heavy work and optional independent read-only reviews to configurable pi models, while retaining the main agent's planning and orchestration.",
+  "description": "Delegate execution-heavy work and optional independent read-only code review to your local pi CLI.",
   "author": {
     "name": "Jay Shen"
   },
   "repository": "https://github.com/shenjiecode/pi-for-antigravity",
   "suggestedPrompts": [
-    "把这项任务的批量扫描和修改交给 pi 执行，你负责规划和结果判断。",
-    "先让 pi 审查这一组修改，是否采纳建议由你决定。"
+    "Delegate the bulk scan and multi-file edits to pi execute; keep planning and final judgment yourself.",
+    "Use pi review to inspect these changes and decide which findings to act on."
   ]
 }

@@ -7,7 +7,7 @@ export async function checkVersion(root, tag) {
   const pkg = await json("package.json");
   const lock = await json("package-lock.json");
   const plugin = await json("integrations/antigravity/plugin.json");
-  const server = await readFile(join(root, "src/server.ts"), "utf8");
+  const source = await readFile(join(root, "src/version.ts"), "utf8");
   const version = pkg.version;
   if (!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.[1-9]\d*)?$/.test(version)) {
     throw new Error("Expected x.y.z or x.y.z-alpha/beta/rc.N version");
@@ -16,7 +16,7 @@ export async function checkVersion(root, tag) {
     "package-lock.json": lock.version,
     "package-lock.json root": lock.packages?.[""]?.version,
     "plugin.json": plugin.version,
-    "MCP server": server.match(/new McpServer\(\{ name: "pi-agents-mcp", version: "([^"]+)"/)?.[1],
+    "src/version.ts": source.match(/VERSION = "([^"]+)"/)?.[1],
   };
   for (const [name, actual] of Object.entries(versions)) {
     if (actual !== version) throw new Error(`${name}: expected ${version}, got ${actual}`);

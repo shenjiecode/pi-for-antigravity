@@ -2,12 +2,30 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Processes } from "./process.js";
 
+function parsePorcelainZ(raw: string): string[] {
+  const records = raw.split("\0");
+  const lines: string[] = [];
+  for (let i = 0; i < records.length; i++) {
+    const entry = records[i];
+    if (!entry) continue;
+    const status = entry.slice(0, 2);
+    const path = entry.slice(3);
+    if (status.includes("R") || status.includes("C")) {
+      const original = records[++i] || "";
+      lines.push(`${status} ${original} -> ${path}`);
+    } else {
+      lines.push(`${status} ${path}`);
+    }
+  }
+  return lines;
+}
+
 export async function prepareReview(processes: Processes, cwd: string, directory: string, baseRef?: string, signal?: AbortSignal): Promise<string> {
   let sequence = 0;
-  const git = async (args: string[]) => {
+  const git = async (args: string[], gitCwd = cwd) => {
     const stem = join(directory, "git-" + sequence++);
     const result = await processes.run("git", ["--no-pager", "-c", "core.fsmonitor=false", ...args], {
-      cwd, stdout: stem + ".out", stderr: stem + ".err", signal,
+      cwd: gitCwd, stdout: stem + ".out", stderr: stem + ".err", signal,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
     });
     if (result.cancelled) throw new Error("Review preparation cancelled");
@@ -20,26 +38,32 @@ export async function prepareReview(processes: Processes, cwd: string, directory
     await writeFile(material, "# Review context\nNo Git diff is available. Review the files requested in the task.\n" + (probe.error || probe.stderr), { mode: 0o600 });
     return material;
   }
-  const base = await git(["rev-parse", "--verify", "--end-of-options", (baseRef || "HEAD") + "^{commit}"]);
+  const repoRoot = probe.text.trim();
+  const base = await git(["rev-parse", "--verify", "--end-of-options", (baseRef || "HEAD") + "^{commit}"], repoRoot);
   if (base.code !== 0 && baseRef) throw new Error("Invalid base_ref: " + baseRef + "\n" + base.stderr);
-  const status = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+  const status = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], repoRoot);
   if (status.code !== 0) throw new Error("Cannot collect Git status: " + status.stderr);
-  const untracked = await git(["ls-files", "--others", "--exclude-standard", "-z", "--full-name"]);
+  const untracked = await git(["ls-files", "--others", "--exclude-standard", "-z", "--full-name"], repoRoot);
   if (untracked.code !== 0) throw new Error("Cannot list untracked files: " + untracked.stderr);
-  let text = "# Review context\n\nRepository root: " + JSON.stringify(probe.text.trim()) + "\n";
-  text += "Compare the current working tree (including staged/unstaged changes) against the baseline. This is not a frozen snapshot.\n";
-  text += "\n## File status (JSON-escaped NUL-delimited records)\n" + JSON.stringify(status.text.split("\0").filter(Boolean), null, 2);
-  text += "\n\n## Untracked files (relative to repository root; read as needed)\n" + JSON.stringify(untracked.text.split("\0").filter(Boolean), null, 2);
+  const statusLines = parsePorcelainZ(status.text);
+  const untrackedFiles = untracked.text.split("\0").filter(Boolean);
+  let text = `# Review context\n\nRepository root: ${JSON.stringify(repoRoot)}\n`;
+  if (repoRoot !== cwd) text += `Requested cwd: ${JSON.stringify(cwd)}\n`;
+  text += "\n## File status\n" + (statusLines.length ? statusLines.join("\n") : "(clean)") + "\n";
+  text += "\n## Untracked files (relative to repo root)\n" + (untrackedFiles.length ? untrackedFiles.join("\n") : "(none)") + "\n";
   if (base.code === 0) {
     const oid = base.text.trim();
-    const diff = await git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", oid, "--"]);
+    const stat = await git(["diff", "--stat", "--no-ext-diff", "--no-color", "--find-renames", oid, "--"], repoRoot);
+    const diff = await git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", oid, "--"], repoRoot);
     if (diff.code !== 0) throw new Error("Cannot collect diff: " + diff.stderr);
-    text += "\n\nBaseline: " + oid + "\nTracked-file diff: " + JSON.stringify(diff.path) + "\nRead that file. Binary changes may only have a summary.\n";
+    text += `\n## Baseline\n${oid}\n`;
+    if (stat.code === 0 && stat.text.trim()) text += `\n## Diff summary\n${stat.text.trim()}\n`;
+    text += `\nTracked-file diff: ${JSON.stringify(diff.path)}\nRead the diff file as needed.\n`;
   } else {
-    const tracked = await git(["ls-files", "-z", "--full-name"]);
+    const tracked = await git(["ls-files", "-z", "--full-name"], repoRoot);
     if (tracked.code !== 0) throw new Error("Cannot list files in unborn repository: " + tracked.stderr);
-    text += "\n\nHEAD is unavailable; no commit diff was produced. Inspect the requested files directly.\nTracked files: " + JSON.stringify(tracked.text.split("\0").filter(Boolean));
+    text += "\nHEAD is unavailable; no commit diff was produced. Inspect the requested files directly.\nTracked files:\n" + tracked.text.split("\0").filter(Boolean).join("\n") + "\n";
   }
-  await writeFile(material, text + "\n", { mode: 0o600 });
+  await writeFile(material, text, { mode: 0o600 });
   return material;
 }

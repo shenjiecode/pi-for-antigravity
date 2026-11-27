@@ -15,9 +15,12 @@ export interface ProcessResult { code: number | null; signal: NodeJS.Signals | n
 function signalPid(pid: number, signal: NodeJS.Signals): void {
   try { process.kill(pid, signal); } catch { /* Already exited. */ }
 }
-// A pi shell tool may start its own process group. Capture descendants before
-// terminating the parent; group-only termination would miss those children.
-function terminateTree(pid: number): Promise<void> {
+function isAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+// Capture descendants before signalling the parent, since a child tool may start
+// its own process group.
+async function terminateTree(pid: number, isRootExited: () => boolean): Promise<void> {
   if (process.platform === "win32") {
     return new Promise(resolve => {
       const child = spawn(join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/F", "/T", "/PID", String(pid)], { stdio: "ignore" });
@@ -38,13 +41,16 @@ function terminateTree(pid: number): Promise<void> {
   const targets = [...children].reverse();
   for (const target of targets) signalPid(target, "SIGTERM");
   signalPid(-pid, "SIGTERM");
-  return new Promise(resolve => setTimeout(() => {
-    for (const target of targets) {
-      signalPid(-target, "SIGKILL");
-      signalPid(target, "SIGKILL");
-    }
-    resolve();
-  }, 1000));
+  const deadline = Date.now() + 1000;
+  const remaining = () => targets.filter(target => (target === pid ? !isRootExited() : isAlive(target)));
+  while (Date.now() < deadline) {
+    if (remaining().length === 0) return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  for (const target of remaining()) {
+    signalPid(-target, "SIGKILL");
+    signalPid(target, "SIGKILL");
+  }
 }
 
 export class Processes {
@@ -77,16 +83,25 @@ export class Processes {
         detached: process.platform !== "win32",
         stdio: ["pipe", stdout.fd, stderr.fd], windowsHide: true,
       });
-      const stop = () => { if (!cleanup && child.pid) cleanup = terminateTree(child.pid); };
+      let rootExited = false;
+      const stop = () => { if (!cleanup && child.pid) cleanup = terminateTree(child.pid, () => rootExited); };
       options.signal?.addEventListener("abort", stop, { once: true });
-      // EPIPE on startup failure is reported by the child result, not as an
-      // unhandled stream error.
       child.stdin?.on("error", () => {});
       child.stdin?.end(options.input || "");
       const result = await new Promise<ProcessResult>(resolve => {
         let error: string | undefined;
-        child.once("error", err => { error = err.message; });
-        child.once("close", (code, signal) => resolve({ code, signal, cancelled: !!options.signal?.aborted, ...(error ? { error } : {}) }));
+        let settled = false;
+        const finish = (value: ProcessResult) => {
+          if (settled) return;
+          settled = true;
+          rootExited = true;
+          resolve(value);
+        };
+        child.once("error", err => {
+          error = err.message;
+          if (!child.pid) finish({ code: null, signal: null, cancelled: !!options.signal?.aborted, error });
+        });
+        child.once("close", (code, signal) => finish({ code, signal, cancelled: !!options.signal?.aborted, ...(error ? { error } : {}) }));
       });
       options.signal?.removeEventListener("abort", stop);
       await cleanup;

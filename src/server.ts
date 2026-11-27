@@ -3,15 +3,16 @@ import { z } from "zod";
 import { loadConfig } from "./config.js";
 import { Runner } from "./runner.js";
 import type { TaskInput } from "./runner.js";
+import { VERSION } from "./version.js";
 
 export async function createServer(configPath: string) {
   const config = await loadConfig(configPath);
   const runner = new Runner(configPath);
-  const server = new McpServer({ name: "pi-agents-mcp", version: "0.2.0" }, {
-    instructions: "Two configurable pi agents: execute does delegated work; review independently inspects one change or a batch, read-only. You retain planning, orchestration and acceptance decisions. Review is optional. Other native tools and subagents remain available. Calls may be concurrent; no review or repair loop is imposed. Config file: " + configPath,
+  const server = new McpServer({ name: "pi-agents-mcp", version: VERSION }, {
+    instructions: "Delegates local execution (execute) and optional read-only diff review (review) to pi. Config file: " + configPath,
   });
-  const prompt = z.string().min(1).describe("Goal, relevant constraints, expected outcome, and any checks or review focus. Natural language is sufficient.");
-  const cwd = z.string().min(1).describe("Absolute path of the target project, not the MCP installation directory.");
+  const prompt = z.string().min(1).describe("Goal, relevant constraints, expected outcome, and verification or review focus.");
+  const cwd = z.string().min(1).describe("Absolute path of the target project.");
   const invoke = async (role: "executor" | "reviewer", input: TaskInput, signal: AbortSignal) => {
     try {
       const result = await runner.run(role, input, signal);
@@ -22,15 +23,15 @@ export async function createServer(configPath: string) {
   };
   server.registerTool("execute", {
     title: "Delegate execution to pi",
-    description: "Prefer for work dominated by broad file search, bulk edits/refactors, coding, tests or long-log analysis. Runs a configurable pi agent with full execution tools and returns a concise result. You keep reasoning, planning and coordination. Small direct actions and other subagents remain your choice. Optional session_id continues an earlier executor context; omit for independent parallel work.",
-    inputSchema: { prompt, cwd, session_id: z.string().uuid().optional().describe("An executor session returned by this server; omit to start fresh.") },
+    description: "Run a local pi executor with full builtin tools (files, search, shell) for broad codebase search, multi-file edits/refactors, tests, or log analysis. Concurrent calls share cwd; runs without extensions or nested MCP. Pass session_id to continue an earlier session.",
+    inputSchema: { prompt, cwd, session_id: z.string().uuid().optional().describe("Earlier executor session_id to resume; omit to start fresh.") },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }, (args, extra) => invoke("executor", args, extra.signal));
   if (config.roles.reviewer.enabled) {
     server.registerTool("review", {
       title: "Optional independent pi review",
-      description: "Ask a fresh read-only pi agent to inspect one diff or a batch of related changes. Supply original intent and review focus; base_ref optionally selects a Git baseline against the current working tree. It can read related files, but cannot edit or run commands. Use when helpful; no mandatory review, automatic fixes or approval gate.",
-      inputSchema: { prompt, cwd, base_ref: z.string().min(1).optional().describe("Git commit/ref baseline (default HEAD). Includes current tracked changes and untracked-file inventory.") },
+      description: "Run a fresh, read-only pi reviewer (read, grep, find, ls only) on current working-tree changes against base_ref (default HEAD) plus untracked files. Include original intent, focus areas, and scope if unrelated edits exist.",
+      inputSchema: { prompt, cwd, base_ref: z.string().min(1).optional().describe("Git commit/ref baseline (default HEAD). Compares current working tree and lists untracked files.") },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     }, (args, extra) => invoke("reviewer", args, extra.signal));
   }

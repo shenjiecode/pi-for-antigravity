@@ -9,6 +9,7 @@ import { Runner } from "../dist/runner.js";
 import { loadConfig } from "../dist/config.js";
 import { prepareReview } from "../dist/review.js";
 import { Processes } from "../dist/process.js";
+import { readPiSummary } from "../dist/sessions.js";
 
 const root = resolve(import.meta.dirname, "..");
 async function setup(t) {
@@ -147,23 +148,29 @@ test("missing pi executable is returned as an error without crashing", async t =
   assert.equal(result.status, "failed");
   assert.match(result.error, /ENOENT/);
 });
-test("diff preparation includes staged, unstaged, and untracked files", async t => {
+test("diff preparation includes staged, unstaged, untracked, renames, diffstat and subdir consistency", async t => {
   const { cwd, dir } = await setup(t);
   git(cwd, "init", "-q");
   git(cwd, "config", "user.name", "Test"); git(cwd, "config", "user.email", "test@example.invalid");
   await writeFile(join(cwd, "tracked.txt"), "old\n");
+  await writeFile(join(cwd, "oldname.txt"), "move me\n");
   git(cwd, "add", "."); git(cwd, "commit", "-qm", "initial");
   await writeFile(join(cwd, "tracked.txt"), "staged\n");
   git(cwd, "add", "tracked.txt");
+  git(cwd, "mv", "oldname.txt", "renamed.txt");
   await writeFile(join(cwd, "tracked.txt"), "unstaged\n");
   await writeFile(join(cwd, "new file.txt"), "new\n");
+  const sub = join(cwd, "packages", "web");
+  await mkdir(sub, { recursive: true });
   const proc = new Processes();
   t.after(() => proc.close());
   const out = join(dir, "review");
   await mkdir(out);
-  const material = await prepareReview(proc, cwd, out);
+  const material = await prepareReview(proc, sub, out);
   const text = await readFile(material, "utf8");
   assert.ok(text.includes("new file.txt"));
+  assert.ok(text.includes("oldname.txt -> renamed.txt"));
+  assert.ok(text.includes("## Diff summary"));
   const diffPath = JSON.parse(text.match(/Tracked-file diff: ("[^"]+")/)[1]);
   const diff = await readFile(diffPath, "utf8");
   assert.ok(diff.includes("-old"));
@@ -180,4 +187,17 @@ test("unborn and non-Git directories produce honest review materials", async t =
   git(cwd, "init", "-q");
   await writeFile(join(cwd, "new.txt"), "new"); git(cwd, "add", ".");
   assert.match(await readFile(await prepareReview(proc, cwd, out), "utf8"), /HEAD is unavailable/);
+});
+test("readPiSummary ignores a corrupted JSONL line", async t => {
+  const { dir } = await setup(t);
+  const sessDir = join(dir, "sess");
+  await mkdir(sessDir);
+  await writeFile(join(sessDir, "a.jsonl"), [
+    JSON.stringify({ type: "model_change", provider: "fake", modelId: "m1" }),
+    "{corrupted json line",
+    JSON.stringify({ type: "message", id: "msg-1", message: { role: "assistant", content: [{ type: "text", text: "ok" }], stopReason: "stop" } }),
+  ].join("\n") + "\n");
+  const summary = await readPiSummary(sessDir);
+  assert.equal(summary.model, "m1");
+  assert.equal(summary.last?.text, "ok");
 });

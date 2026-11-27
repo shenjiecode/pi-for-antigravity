@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { expandPath, loadConfig, standalonePaths } from "./config.js";
+import { expandPath, loadConfig } from "./config.js";
 import { resolvePiLaunch } from "./pi-launch.js";
 
 const pluginName = "pi-agents-mcp";
@@ -18,14 +18,7 @@ async function installedConfig(directory: string): Promise<string | undefined> {
   const mcp = JSON.parse(await readFile(join(directory, "mcp_config.json"), "utf8"));
   const args: string[] = mcp.mcpServers?.pi?.args || [];
   const at = args.indexOf("--config");
-  const previous = at >= 0 ? args[at + 1] : undefined;
-  if (!previous) return;
-  const locations = standalonePaths();
-  // v0.1 pinned the default standalone file. v0.2 lets the host provide
-  // PLUGIN_DATA and imports that file once. Explicit custom locations survive.
-  if (typeof manifest.version === "string" && /^0\.1\./.test(manifest.version) &&
-      [locations.config, locations.legacy.config].some(p => resolve(p) === resolve(previous))) return;
-  return previous;
+  return at >= 0 ? args[at + 1] : undefined;
 }
 export async function installPlugin(source: string, target = pluginDirectory(), options: { config?: string; previous?: string } = {}) {
   source = await realpath(source);
@@ -47,8 +40,6 @@ export async function installPlugin(source: string, target = pluginDirectory(), 
     await cp(source, stage, { recursive: true });
     const mcpPath = join(stage, "mcp_config.json");
     const mcp = JSON.parse(await readFile(mcpPath, "utf8"));
-    // Only the installed copy gets this machine's Node path. The release ZIP
-    // stays portable; pi is resolved locally at each invocation.
     mcp.mcpServers.pi.command = process.execPath;
     mcp.mcpServers.pi.args = ["$" + "{PLUGIN_ROOT}/server.cjs", ...(config ? ["--config", config] : [])];
     await writeFile(mcpPath, JSON.stringify(mcp, null, 2) + "\n");
@@ -56,13 +47,16 @@ export async function installPlugin(source: string, target = pluginDirectory(), 
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     try { await rename(stage, target); }
     catch (error) { if (moved) await rename(backup, target); throw error; }
-    if (moved) await rm(backup, { recursive: true, force: true });
+    if (moved) {
+      await rm(backup, { recursive: true, force: true }).catch(error =>
+        console.warn("Could not remove old backup " + backup + ": " + (error instanceof Error ? error.message : String(error))));
+    }
   } finally { await rm(stage, { recursive: true, force: true }); }
   return { target, config };
 }
 export async function reportInstallation(result: { target: string; config?: string }): Promise<void> {
   console.log("Installed: " + result.target);
-  console.log("Config: " + (result.config || "host-provided PLUGIN_DATA/config.json (created/imported on first MCP start)"));
+  console.log("Config: " + (result.config || "PLUGIN_DATA/config.json (created on first MCP start)"));
   let command = "pi";
   if (result.config) command = (await loadConfig(result.config)).pi.command;
   try {
@@ -71,9 +65,8 @@ export async function reportInstallation(result: { target: string; config?: stri
     if (probe.error || probe.status !== 0) throw probe.error || new Error(probe.stderr || "pi --version failed");
     console.log("Local pi: " + probe.stdout.trim());
   } catch (error) {
-    console.warn("Pi is not verified yet: " + (error instanceof Error ? error.message : String(error)));
-    console.warn("Install/configure pi on this machine, or set pi.command in your plugin config. No pi package was downloaded.");
+    console.warn("Local pi check failed: " + (error instanceof Error ? error.message : String(error)));
+    console.warn("Ensure pi is installed and configured, or set pi.command in config.json.");
   }
-  console.log("Open/restart Antigravity App or start a new agy conversation; check Customizations > Installed.");
-  console.log("Main model, native subagents, global rules and permissions were not changed.");
+  console.log("Restart Antigravity App or start a new agy conversation to use the plugin.");
 }

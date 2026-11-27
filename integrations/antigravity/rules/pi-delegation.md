@@ -1,15 +1,12 @@
 ---
 trigger: always_on
-description: Prefer pi for execution-heavy work; optional read-only review of one or several diffs. Retain your own reasoning, planning, orchestration, and other subagents.
+description: Delegate bulk repo work to pi execute; use pi review optionally for independent read-only diff checks.
 ---
 
-# Lightweight pi delegation
+# Pi delegation
 
-- You remain responsible for understanding intent, reasoning, architecture, planning, task decomposition, coordinating work, and final judgment. This plugin does not replace your model, persona, native tools, or other agents.
-- When the bulk of a task is broad repository search, reading many files, repetitive edits, implementation, refactoring, running tests, or digesting long logs, prefer this plugin's **execute** MCP tool. Delegate the work before doing the same bulk scanning yourself. Keep small direct reads/edits when they are simpler; this is a preference, not a mandatory route.
-- Send the target absolute **cwd**, a clear goal, relevant constraints and expected outcome. Give the executor room to work. Continue its returned **session_id** when useful; omit it for a new independent task. Decide yourself what can run in parallel and coordinate overlapping changes.
-- The **review** MCP tool is optional, independent and read-only. You may ask it to examine a single diff, several related changes together, or current work against a chosen **base_ref**. Include original intent and review focus. Use it before final judgment when helpful; you may also skip it. Do not invent a requirement to review every edit.
-- Treat review findings as evidence to assess, not commands to obey. Decide whether to adopt suggestions, ask for changes, retry, change strategy, or take over. No fixed repair count, forced quality gate, or automatic review loop.
-- Browser work still belongs to the native Browser capability. Research, self, specialist subagents and other plugins remain available; choose whichever fits the task. Do not create an extra relay agent merely to forward a pi call.
-- Prefer the final summary and ask for more evidence only when needed. Avoid importing entire scans, tool transcripts or logs into your context. Never claim checks ran merely because the MCP call completed.
-- These tools are on this plugin's namespaced **pi** MCP server; use the actual tool names exposed by your host. If a tool is unavailable or fails to start, report the issue and choose another route rather than repeatedly retrying the same broken invocation.
+- Keep planning, architecture, coordination, and final judgment yourself. Delegate heavy work to the `pi` MCP server's **execute** tool before doing bulk scanning yourself: broad codebase search, reading many files, multi-file edits/refactors, test runs, and large log analysis. Keep trivial single-file edits, Browser tasks, and work better suited to other subagents or MCPs local.
+- Pass absolute **cwd**, a clear goal, constraints, and expected verification. For read-only codebase exploration feeding into your design or follow-up edits, **execute** works well—just state "do not modify files."
+- Reuse **session_id** to continue an executor's context; omit it for a fresh task. Independent calls can run in parallel, but they share the same working directory—avoid overlapping edits or concurrent test runs. Note: pi runs locally without extensions or nested MCPs.
+- **review** is optional, fresh, and read-only (compares the working tree against `base_ref`, default `HEAD`, plus untracked files). Use it for non-trivial or batched changes with original intent and focus areas (and explicit scope if unrelated edits exist); skip it for trivial edits. Assess findings yourself rather than running automatic fix/review loops.
+- Ask **execute** to report exact commands run and observed outcomes when checks matter; never claim checks passed without reported or observed evidence. If a pi tool fails to start or is unavailable, report it and fall back instead of retrying blindly.
