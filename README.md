@@ -1,180 +1,207 @@
-# pi-agents-mcp
+# Pi for Antigravity
 
-通过本地 stdio MCP 调用两个可配置的 pi Agent：`execute` 负责执行，`review` 负责独立只读审查。支持通用 MCP 客户端，并提供 Antigravity App / CLI 插件。
+<img src="integrations/antigravity/assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
 
-主模型保留思考、规划、编排和最终判断；Browser、research、self 等 subagent 照常使用。Review 可跳过，也可一次审查多个相关 diff。没有强制审查、自动返修或任务队列。
+[English](README.md) · [简体中文](zh.md)
 
-## 安装到 Antigravity App（Windows / Linux）
+**Local pi execution and optional code review for Antigravity.**
 
-前提：
+The GitHub repository is `pi-for-antigravity`. Existing package/plugin IDs, MCP tool namespaces, configuration paths, and release asset names remain `pi-agents-mcp` for compatibility.
 
-- Node.js >=22.19。
-- **这台机器上**已安装并配置好的 pi；先确认 `pi --version` 和正常模型调用可用。
-- Windows 建议安装 Git for Windows，提供 Git diff 和 pi 的 Git Bash 环境。
+An unofficial Antigravity App / CLI plugin with two MCP tools:
 
-从私有仓库的 [Releases](https://github.com/shenjiecode/pi-agents-mcp/releases) 下载 `pi-agents-mcp-0.2.0.zip`，解压后进入其中的 `pi-agents-mcp` 目录，执行：
+- **`execute`** — delegate investigation, edits, refactoring, tests, and log analysis to pi.
+- **`review`** — request an independent, read-only review of one change or several related changes.
+
+Antigravity keeps planning, coordination, and final judgment. Its native tools, Browser capability, and other subagents remain available.
+
+## Deliberately small scope
+
+This project provides a small execution-and-review interface to **your existing local pi installation**. It is intentionally not a general-purpose agent platform or a configurable interface to every pi feature.
+
+| This plugin handles | You, pi, or the host handle |
+| --- | --- |
+| Two MCP tools and a short delegation rule | Planning, task splitting, coordination, and acceptance |
+| Launching the installed pi CLI and returning its result | Installing/updating pi and configuring its providers |
+| Essential role settings: model, thinking, additional instructions, optional reviewer | Model accounts, login, API keys, subscriptions, and usage charges |
+| Executor session continuation and fresh read-only reviews | Deciding when to review, retry, change strategy, or take over |
+| Process errors, cancellation, and local output records | Host permissions, OS permissions, and project-specific policies |
+
+**Intentional exclusions:**
+
+- No bundled pi runtime, embedded pi SDK, or pi SDK API for callers. The plugin uses the MCP SDK for transport and launches pi as a separate CLI process.
+- No model hosting, API gateway, provider authentication flow, credential store, subscription, quota, or model-access entitlement. Users supply their own working pi setup and pay their providers directly.
+- No automatic pi installation or updates. The installer checks availability; it does not provision pi or model access.
+- No general tool/plugin configuration surface. Both roles disable pi extensions and nested MCP; provider extensions are therefore unsupported.
+- No mandatory review, automatic repair loop, task queue, workflow builder, budget controller, or approval gate. Review is advice, not an acceptance decision.
+- No remote execution service or automatic WSL bridge. Work runs where the MCP process runs.
+
+These are product boundaries, not a backlog of features awaiting implementation. Configuration stays limited to what is needed to select the local runtime and the two roles. More control belongs in pi or the host rather than another settings layer here.
+
+### What “local” means
+
+```text
+Antigravity → local stdio MCP → installed pi CLI → your configured model provider
+```
+
+The host starts the MCP process; each task starts a `pi --print` subprocess. There is no HTTP listener and no separately managed pi daemon to connect to. “Local” describes where pi runs, **not** where model inference takes place: pi may send project context to your configured remote provider.
+
+The executing pi agent produces its own final answer. No extra model is called to route or summarize it. Keeping bulk work in pi can reduce host-context noise; lower total token usage, cost, or latency is not guaranteed.
+
+## Requirements
+
+- Node.js **>=22.19**.
+- A working pi installation **on the same machine as the MCP server**, with the intended models already authenticated/configured. Verify `pi --version` and a normal model request before using the plugin.
+- Git for Git-based review materials. On Windows, Git for Windows also supplies the usual Git Bash environment used by pi.
+- Antigravity App or CLI for the plugin integration. Other stdio MCP clients can use the core directly.
+
+Tested pi version: **1.5.2**. See [verification](docs/verification.md) for platform limits. This is not an official Google or pi distribution.
+
+## Install in Antigravity App
+
+Download `pi-agents-mcp-0.2.0.zip` from [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases). The repository is currently private, so GitHub downloads require access. Extract it, enter its `pi-agents-mcp` directory, and run:
 
 ```powershell
 node .\install.cjs
 ```
 
-Linux 使用 `node ./install.cjs`。**不需要安装 agy CLI，不需要在解压目录运行 npm install。** 安装器会复制 MCP 与 rule 到：
+On Linux, use `node ./install.cjs`. **No agy CLI or `npm install` is required for the extracted package.**
+
+The installer copies the plugin to:
 
 ```text
 Windows: %USERPROFILE%\.gemini\config\plugins\pi-agents-mcp\
 Linux:   ~/.gemini/config/plugins/pi-agents-mcp/
 ```
 
-打开或重启 Antigravity App，在 **Customizations → Installed** 检查插件并按宿主要求授权。若插件之前被停用，需要手动启用；安装器不放宽权限或替换主模型。
+Open/restart the App and check **Customizations → Installed**. Enable it if previously disabled, and follow the host's permission prompts. The installer does not change your main model, global rules, or permissions.
 
-安装器只为本机安装副本固定 Node 路径；ZIP 内仍是可移植模板。安装后解压目录可以移走。更换 Node 安装位置后重新运行安装器。
+Only the installed copy pins this machine's Node executable. The ZIP remains portable; the extracted folder is not required afterward. Reinstall if Node moves.
 
-可选：`node install.cjs --config /absolute/path/existing-config.json` 使用已有外部配置；`--target` 指定插件目录本身，而不是其父目录。
+Optional installer flags:
 
-平台验证范围见 [验证记录](docs/verification.md)。Windows 离线 CI 与真实 Windows 桌面 App 验收是两回事，不把前者描述成后者。
+- `--config /absolute/path/existing-config.json`: use an existing external config; the file must exist.
+- `--target /absolute/path/plugin-directory`: override the plugin directory itself, not its parent.
 
-## 从源码安装或打包
+### From source
 
 ```bash
-gh repo clone shenjiecode/pi-agents-mcp ~/Codes/projects/pi-agents-mcp
-cd ~/Codes/projects/pi-agents-mcp
+gh repo clone shenjiecode/pi-for-antigravity
+cd pi-for-antigravity
 npm ci
-
-npm run install:app     # 无需 agy CLI，直接安装全局插件
-npm run install:agy     # 使用官方 agy CLI 严格校验并安装
-npm run package:plugin  # 生成可分发 ZIP 与 SHA-256 文件，不安装
+npm run install:app
 ```
 
-按需选择一项安装命令，不必重复安装。源码仓库目前为私有，需要访问权限；尚未发布 npm 包，也不支持直接把未构建的源码 GitHub URL 当成插件安装。
+Alternatively, use `npm run install:agy` for the official agy CLI validation/install flow. Run `npm run package:plugin` to produce a portable ZIP and SHA-256 file without installing.
 
-`build/antigravity/` 和 ZIP 始终保留通用路径。更新时运行同一安装命令即可，个人配置不会随插件目录替换而丢失。
+There is no published npm package or Marketplace listing yet. The source repository is not a ready-to-install plugin root; direct `agy plugin install <this GitHub URL>` is not supported by the current layout.
 
-## 模型配置放在哪里
+## Configure the two roles
 
-插件模式使用 Antigravity 官方注入的路径：
+The plugin uses host-provided directories:
 
 ```text
-${PLUGIN_ROOT}/server.cjs     可替换的插件程序
-${PLUGIN_DATA}/config.json    持久化的个人配置
-${PLUGIN_DATA}/state/         新安装的会话和运行记录
+${PLUGIN_ROOT}/server.cjs     Replaceable program files
+${PLUGIN_DATA}/config.json   Persistent personal configuration
+${PLUGIN_DATA}/state/        New-install sessions and output records
 ```
 
-`${PLUGIN_DATA}` 是宿主传入的实际目录，不是需要用户手写的文件夹名。不要硬编码其内部存储位置；App 与 CLI 提供的目录也不保证相同。
+`PLUGIN_DATA` is supplied by Antigravity; do not guess its physical location. App and CLI data directories may differ.
 
-- 第一次连接时创建配置，包含可修改的 GLM 模型示例；不会自动发起模型调用。
-- MCP 初始化信息与工具返回的 `config_path` 包含实际配置路径。首次创建或导入时，stderr 也会打印该路径。
-- 可以让主模型告诉你当前配置路径，再编辑文件；配置内容不会放进插件代码目录。
-- 从 v0.1 升级：若插件数据目录尚无配置，复制原独立配置，**保留原文件**；相对路径转为原位置的绝对路径，并继续使用原状态目录，以保留已有 `session_id`。不会自动搬动历史会话。
-- 已有插件配置不会被覆盖，即使内容写错也会报错，不会悄悄重置模型。
-- 外部 `--config` 与 `PI_AGENTS_CONFIG` 优先于插件目录，不自动创建或覆盖这些显式指定的文件。多个宿主需要共用配置时，可指定同一个外部文件。
+On first connection, missing plugin config is initialized from an existing standalone config or the bundled GLM example. **The example does not grant access to those models.** Edit it to match your local pi setup. Initialization itself makes no model request.
 
-独立 MCP 模式没有 `PLUGIN_DATA` 时，默认位置为：
+Find the actual config path in MCP initialization instructions, the `config_path` result field, or the initial setup stderr message. Do not put personal configuration in `PLUGIN_ROOT`, which is replaced on updates.
 
-- Linux/macOS：`~/.config/pi-agents-mcp/config.json`，支持 `XDG_CONFIG_HOME`。
-- Windows：`%APPDATA%\pi-agents-mcp\config.json`。
-- 独立状态目录：Linux/macOS 使用 `~/.local/state/pi-agents-mcp/`，Windows 使用 `%LOCALAPPDATA%\pi-agents-mcp\`；支持 `XDG_STATE_HOME` 和配置中的 `stateDir`。
-
-### 配置示例
+Minimal example using the same illustrative models:
 
 ```json
 {
-  "pi": {
-    "command": "pi"
-  },
+  "pi": { "command": "pi" },
   "stateDir": "./state",
   "roles": {
     "executor": {
       "provider": "zai-coding-cn",
       "model": "glm-5.3-flash",
-      "thinking": "high",
-      "prompt": "完成任务，简述修改、实际验证与未解决问题。"
+      "thinking": "high"
     },
     "reviewer": {
       "enabled": true,
       "provider": "zai-coding-cn",
       "model": "glm-5.4",
-      "thinking": "high",
-      "prompt": "独立审查一个或多个修改，区分 Blocker 与 Nit，说明依据和不确定性。"
+      "thinking": "high"
     }
   }
 }
 ```
 
-- provider、model、thinking 分别指定，不绑定 GLM；需要本机 pi 能使用对应模型。
-- API Key 留在 pi 的 `auth.json` 或环境变量中，不放进本项目。
-- `pi.agentDir` 可选，指定已有 pi 配置目录。配置内相对路径以该配置文件所在目录为基准。
-- 新调用读取新配置；续接执行器保持原会话角色配置，更换模型请另开会话。
-- 不需要 Reviewer 时设 `"reviewer": { "enabled": false }`，重新连接 MCP 刷新工具列表。
-- thinking 可能被 pi 或模型服务映射；结果分别报告请求档位及可观测到的 pi 档位，不宣称已观察服务端内部计算。
+- `pi.command`: local command, native executable, or JavaScript entry. `pi.agentDir` optionally selects an existing pi configuration directory.
+- Each role specifies `provider`, `model`, and `thinking`; optional `prompt` adds instructions. This is model selection, not provider/account provisioning.
+- To omit review, use `"reviewer": { "enabled": false }`, then reconnect MCP to refresh tool discovery. Enabling review never makes it mandatory.
+- New calls reload configuration. Resumed executor sessions keep their saved role/runtime configuration; start a fresh session to change it.
+- `stateDir` is optional. Relative paths are resolved from the config file's directory.
+- pi or a provider may normalize thinking levels. Results distinguish the requested level from the observable pi level, not the provider's internal computation.
+- Credentials stay in pi's existing configuration/authentication mechanisms or environment. The plugin does not copy them into a new credential store.
 
-### Windows 如何找到 pi
+### Overrides and migration
 
-MCP 调用**运行它的本机** pi，不连接这台项目开发机，也不自动进入 WSL。
+Precedence: `--config` → `PI_AGENTS_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone defaults. Explicit files are not automatically created or overwritten.
 
-1. 默认在当前进程 PATH 查找 pi。
-2. Windows 的 PATH 未找到时，依次尝试 pi 配置目录的 `bin`（默认 `%USERPROFILE%\.pi\agent\bin`）、`%APPDATA%\npm` 和当前 Node 所在目录。
-3. 官方托管安装使用相邻的稳定入口 `pi-launcher.js`；npm 安装读取相邻 pi 包的 `package.json` 中 `bin.pi`。两者都由 Node 启动 JavaScript，不执行或拼接 `.cmd` 命令字符串。
-4. 自定义安装位置可在 `pi.command` 中指定本机 pi 可执行文件或 JavaScript 入口。未知 shell 包装脚本会报错，不擅自猜其参数。
+When upgrading from v0.1, missing plugin config can be copied from the old standalone location. The original file remains; relative paths are resolved against their original location, and the old state directory remains in use so existing session IDs keep working. Existing plugin config is never reset, including when it is invalid.
 
-例如：
+Without `PLUGIN_DATA`, standalone defaults are:
 
-```json
-{
-  "pi": {
-    "command": "C:/Users/你的用户名/AppData/Roaming/npm/node_modules/@earendil-works/pi-coding-agent/dist/cli.js"
-  }
-}
-```
+| Platform | Config | State |
+| --- | --- | --- |
+| Linux/macOS | `~/.config/pi-agents-mcp/config.json` | `~/.local/state/pi-agents-mcp/` |
+| Windows | `%APPDATA%\pi-agents-mcp\config.json` | `%LOCALAPPDATA%\pi-agents-mcp\` |
 
-这是配置中的 `pi` 部分，需要合并进完整角色配置；路径须按实际安装位置修改。Windows JSON 路径可用 `/`，或将每个 `\` 写成 `\\`。
+`XDG_CONFIG_HOME`, `XDG_STATE_HOME`, and explicit `stateDir` overrides are supported. An explicit shared config can be used when multiple hosts should use the same settings.
 
-执行器与 Reviewer **都禁用扩展和嵌套 MCP**。执行器使用完整内置工具；Reviewer 只有 `read,grep,find,ls`。项目 `AGENTS.md` 等规范照常读取。依赖 provider 扩展的模型不在当前支持范围内。
+### Windows pi discovery
 
-## 两个工具
+The server checks PATH, then pi's agent `bin` directory (normally `%USERPROFILE%\.pi\agent\bin`), `%APPDATA%\npm`, and the Node directory.
 
-### execute
+Official managed installations use the adjacent stable `pi-launcher.js`. npm `pi.cmd` / `pi.bat` shims resolve through the installed package's `package.json` / `bin.pi`. Node launches the JavaScript entry without constructing a shell command string. Unknown wrappers fail clearly; set `pi.command` to the actual entry or native executable instead.
 
-参数：`prompt`、绝对路径 `cwd`；可选 `session_id` 续接本工具此前返回的执行器会话。
+Use this machine's paths and credentials. It does not automatically use WSL or another computer. JSON Windows paths may use `/`, or doubled backslashes.
 
-用于大范围检索、编码、批量重构、测试和长日志分析。不同会话可并行，不加全局单写限制。主模型协调修改范围和冲突。
+## Tools and boundaries
 
-### review
+| Tool | Required | Optional | Behavior |
+| --- | --- | --- | --- |
+| `execute` | `prompt`, absolute `cwd` | `session_id` | Full builtin execution tools; new session unless explicitly resumed |
+| `review` | `prompt`, absolute `cwd` | `base_ref` | Fresh independent context; only `read,grep,find,ls` |
 
-参数：`prompt`、绝对路径 `cwd`；可选 `base_ref`，默认为 `HEAD`。
+`execute` can read/write files and run commands with the launching user's capabilities. It does not force worktrees, file allowlists, or a single-writer policy. Independent sessions may run concurrently; the same session cannot run twice simultaneously. The main agent coordinates overlapping edits.
 
-每次使用新的只读上下文。准备当前工作区相对基线的 diff 和未跟踪文件清单，再按需读取相关文件。可以通过共同基线一次审查多个改动；不强制冻结工作区。
+`review` compares the working tree against `base_ref` (default `HEAD` where available), including tracked changes and an untracked-file inventory. One call can cover multiple related changes. The server prepares materials with fixed read-only Git commands; the reviewer cannot run arbitrary commands or tests. Non-Git/unborn repositories and invalid explicit baselines are handled explicitly. The worktree is not frozen.
 
-结果包含模型、thinking、会话 ID、最终文本及本地记录路径。`completed` 仅表示模型运行完成，不代表代码通过验收。较长答复明确标记截断，完整答案留在 `output_path`。
+Both roles disable extensions and nested MCP. Project context such as `AGENTS.md` remains readable. The executor can use normal project settings/skills; the reviewer skips executable project configuration and automatic skills. Read-only is a **tool boundary**, not an OS sandbox: pi still writes its own sessions and logs.
 
-## agy rules 与权限
+Results contain status, model/thinking information, session ID, final text, and local evidence paths. Long text is marked as truncated, with the full answer at `output_path`. **`completed` means the model run ended, not that the task passed acceptance.** No automatic fix/review loop follows.
 
-插件只有 MCP 和一条 [always_on rule](integrations/antigravity/rules/pi-delegation.md)，没有 agents 或 hooks：
+## Delegation and host permissions
 
-- 主模型保留自己的推理、架构判断、规划、拆分、协调和最终裁决。
-- 大批量执行工作优先交给 `execute`，小改动可以自己做。
-- `review` 可选，可看一个或多个 diff；不强制每次修改后调用。
-- Browser、research、self 和其他原生或第三方 subagent 照常使用。
+The plugin installs one MCP server and one [short `always_on` rule](integrations/antigravity/rules/pi-delegation.md), with no custom agents or hooks. Bulk work is a candidate for delegation; small tasks can stay with the main agent. Review can be skipped or batched. Native Browser, research, self, and other subagents remain available. Rules are guidance, not a guarantee of model behavior.
 
-rules 是模型指引，不保证每次委派选择相同。插件不修改全局 rules、主模型或权限。
+Antigravity namespaces the server as `pi-agents-mcp_pi`. The tools request eager loading and host-managed background execution. The plugin does not add polling APIs, and other MCP clients do not automatically inherit Antigravity's background/timeout behavior.
 
-宿主命名空间为 `pi-agents-mcp_pi`。工具使用 eager 加载和宿主后台任务机制；没有额外的轮询 API。
-
-agy 交互模式按提示授权。headless 模式不能弹出审批，需已有授权，或仅为本次运行精确放行：
+Follow host approval prompts. In headless agy, unapproved calls cannot prompt and may be denied. A session-only permission for review is:
 
 ```bash
 agy --settings '{"permissions":{"allow":["mcp(pi-agents-mcp_pi/review)"]}}' \
-  --print '请使用 pi 的 review 审查当前项目……'
+  --print 'Use pi review to inspect the current project.'
 ```
 
-`execute` 可以执行任意命令，应理解权限后再授权；安装器不使用 `--dangerously-skip-permissions`。
+Grant `execute` only with an understanding that it can run arbitrary commands. The installer never uses `--dangerously-skip-permissions`.
 
-本机 agy `1.5.18` 的 `agy mcp list` 没有列出插件附带的 MCP，但会话能正常加载。使用 `agy plugin list --json`、会话 `/mcp` 或实际调用检查，不要重复注册。
+In the tested agy `1.5.18`, `agy mcp list` omitted plugin-bundled servers even though conversations could call them. Check `agy plugin list --json`, the conversation's `/mcp`, or an actual call instead of registering a duplicate.
 
-## 更新、停用和卸载
+## Update, disable, or remove
 
-更新时下载新 ZIP 并再次运行 `node install.cjs`，或在源码目录 `git pull --ff-only && npm ci` 后重新安装。安装副本会替换，已有个人配置保留。
+Run the new ZIP's `node install.cjs`, or update the checkout, run `npm ci`, and repeat your chosen installer. Personal configuration and explicit external config selections survive updates.
 
-App 在 Customizations → Installed 管理插件；CLI 可使用：
+Use **Customizations → Installed** in the App, or:
 
 ```bash
 agy plugin disable pi-agents-mcp
@@ -182,9 +209,9 @@ agy plugin enable pi-agents-mcp
 agy plugin uninstall pi-agents-mcp
 ```
 
-项目安装器不删除个人配置或历史运行记录；宿主对 `${PLUGIN_DATA}` 的卸载清理策略不由本项目控制，卸载前可自行备份。v0.1 的原独立配置和状态目录仍保留。
+Our installer does not delete personal data. Host cleanup of `PLUGIN_DATA` on uninstall is outside this project's control; back it up if needed. Legacy standalone files are retained.
 
-## 通用 MCP 客户端
+## Other MCP clients and development
 
 ```bash
 npm ci
@@ -192,18 +219,24 @@ npm run build
 node dist/index.js --config /absolute/path/config.json
 ```
 
-由客户端以 `command: "node"`、`args: ["/absolute/path/dist/index.js", "--config", "/absolute/path/config.json"]` 启动，无需 HTTP 服务或端口。agy 专属的 `background`、`eager` 和 `timeoutSeconds` 设置不要直接套用到其他客户端。
-
-## 开发与验证
+Configure your client to start that command over stdio. The core is not tied to an Antigravity main model, but the bundled rules and host-specific settings target Antigravity.
 
 ```bash
 npm run check
-npm test              # 离线测试，不调用真实模型
-npm run validate:agy  # 官方插件结构校验，需要 agy CLI
+npm test                       # Offline; no real model calls
+npm run validate:agy            # Requires agy CLI
 npm run package:plugin
-npm run test:live -- --config /absolute/path/config.json  # 消耗真实模型额度
+npm run test:live -- --config /absolute/path/config.json  # Uses provider quota
 ```
 
-GitHub Actions 在 Linux 与 Windows 上运行离线测试和打包。实际结果、真实模型调用和未覆盖范围见 [验证记录](docs/verification.md)。Reviewer 的只读是工具边界，不是 OS 沙箱；取消会尽力清理 pi 及其子进程，不承诺清理已主动脱离进程树的服务。
+Windows CI passed 38 offline tests; Linux passed 36 with 2 Windows-only skips in the recorded v0.2 verification. Both platforms launched real pi `1.5.2` without model calls. Linux real-model execution/review passed. **Windows desktop App UI and Windows real-model calls remain unverified**; the v0.2 full agy conversation retest was blocked by host-model quota (429). See [verification](docs/verification.md) for dates and evidence, not an implied test of every future version.
 
-设计与开发边界见 [docs/design.md](docs/design.md)、[AGENTS.md](AGENTS.md)。项目采用 [MIT License](LICENSE)。仓库目前仍为私有，尚未发布 npm 包；插件保留第三方依赖各自的许可声明。
+Cancellation makes a best effort to stop pi and identifiable descendants; it cannot promise cleanup of processes that have detached into external services.
+
+## License and project documents
+
+[MIT](LICENSE). Third-party dependencies retain their own license notices. The repository remains private; choosing MIT does not itself publish it or grant model-provider access.
+
+- [Design and deliberate trade-offs](docs/design.md)
+- [Verification record](docs/verification.md)
+- [Contributor instructions](AGENTS.md)

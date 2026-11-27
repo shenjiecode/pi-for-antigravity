@@ -1,30 +1,39 @@
 # AGENTS.md
 
-## 项目状态
+## Project status
 
-已实现本地 stdio MCP 和 Antigravity App / CLI 插件包装。先阅读 `README.md` 和 `docs/design.md`。不要把尚未验证的平台或模型行为描述成已通过测试。
+The local stdio MCP and Antigravity App / CLI integration are implemented. Read `README.md` and `docs/design.md` first. Never present unverified platform or model behavior as tested.
 
-## 必须保留的产品边界
+## Product boundaries to preserve
 
-- 项目是可配置的 pi 执行 / 只读审查 MCP，不是工作流编排平台。
-- 主模型决定任务拆分、并行、是否 Review、返修和交付。
-- 执行器保留完整执行能力；不要擅自加入文件白名单、强制 worktree、固定单写或逐命令审批。
-- Reviewer 使用独立上下文，并在工具层面只读。不能为了补跑测试给它任意 shell 或可写扩展入口。
-- 不加入自动 Review、失败计数、错误指纹、固定返修轮次或程序化质量闸门。
-- 不绑定具体主模型、provider 或 GLM 型号；模型与 thinking 通过角色配置指定。
-- 只提供两个业务工具，通过本机 pi CLI 执行。后台任务使用宿主能力，不建设任务数据库和轮询 API。
-- 执行器和 Reviewer 都禁用 pi 扩展及嵌套 MCP；执行器保留完整内置执行工具。不要自动加载微信桥接等扩展。
-- agy 集成只包装 MCP 与一条短 rules，不修改主模型，不注册接管型 agent，不添加 hooks，不限制原生 Browser 或其他 subagent。
-- 参数解析、stdio 协议、进程退出与取消等必要实现可以正常处理；不要把这些扩展成业务调度策略。
+- Provide a small execution/optional-review bridge to the user's existing local pi CLI, not a general agent platform or workflow engine.
+- Keep configuration limited to essential runtime/storage paths and two-role settings. Do not expose every pi feature or build a second configuration layer.
+- Do not embed/distribute/expose the pi SDK, install or update pi automatically, implement provider authentication, store model credentials, or provide model accounts, subscriptions, credits, or access rights. These remain the user's and pi's responsibility.
+- The main agent decides task decomposition, concurrency, whether to review, repairs, and final delivery.
+- Keep the executor's full builtin execution tools. Do not add file allowlists, forced worktrees, a global single-writer rule, or per-command approval.
+- The reviewer has independent context and read-only tools. Do not grant arbitrary shell or writable extension access just to run tests. This is a tool boundary, not an OS sandbox.
+- No automatic review, failure counters, error fingerprints, fixed repair rounds, or programmatic quality gates.
+- Do not bind the project to a main model, provider, or GLM version. Model and thinking are role settings; examples do not grant model access.
+- Keep exactly two business tools backed by the local pi CLI. Use host background-task support; do not add a task database or polling API.
+- Both roles disable pi extensions and nested MCP. Do not automatically load messaging bridges or other extensions. Provider-extension-dependent models remain unsupported.
+- Antigravity integration includes only MCP and a short rule. Do not change the main model, add takeover agents/hooks, or restrict native Browser and other subagents.
+- Argument parsing, stdio handling, process exit, and cancellation are necessary plumbing, not a reason to add scheduling policies.
 
-## 实现与验证
+## Implementation and verification
 
-- 在开始使用 pi SDK、RPC、扩展或更改 pi 资源加载行为前，读取当前版本的相关官方文档和示例，不照搬过时接口。
-- 既有项目 `pi-delegate-mcp` 仅是参考，没有被完整审计或验证兼容性；复制代码时必须遵守原许可与归属要求。
-- 不将 API Key、pi 凭据、个人运行日志或会话文件提交到仓库。
-- 模型输出、测试执行和审查意见由主模型判断；本工具正常返回不等于代码通过验收。
-- `npm test` 为离线测试；`npm run validate:agy` 为插件结构校验；`npm run test:live` 会真实调用模型并消耗额度，需明确告知。
-- `npm run install:app` / `node install.cjs` 不依赖 agy CLI；`npm run install:agy` 使用官方 CLI。两者均保留个人配置，不放宽宿主权限。
-- 插件模式优先使用宿主注入的 `PLUGIN_DATA`，不猜测其物理位置。`PLUGIN_ROOT` 是可替换代码目录，不存放用户配置。
-- 保持发行 ZIP 可移植；仅本机安装副本固定 Node 路径。Windows pi 通过本机 JavaScript 入口或原生可执行文件启动，不拼接任务为 shell 字符串。
-- Windows CI、真实 pi CLI 无模型测试、真实模型调用和桌面 App 验收必须分别报告。
+- Read current official pi documentation and examples before changing CLI usage or resource loading. SDK/RPC integration would require an explicit scope decision, not a silent backend replacement.
+- `pi-delegate-mcp` is a reference, not a fully audited or compatibility-tested dependency. Respect licenses and attribution before reusing code.
+- Never commit API keys, pi credentials, personal logs, or session files.
+- The main agent evaluates model output, test evidence, and review findings. A completed tool call does not mean code passed acceptance.
+- `npm test` is offline. `npm run validate:agy` validates plugin structure. `npm run test:live` calls real models and spends quota; clearly disclose that before running it.
+- `npm run install:app` / `node install.cjs` do not require agy CLI; `npm run install:agy` uses the official CLI. Preserve personal configuration and host permissions in both flows.
+- Prefer host-injected `PLUGIN_DATA` in plugin mode; never guess its physical location. `PLUGIN_ROOT` contains replaceable code, not user configuration.
+- Keep release ZIPs portable; pin Node only in the locally installed copy. On Windows, launch a local JavaScript entry or native executable without turning task text into a shell command string.
+- Report Windows offline CI, real pi CLI startup without model calls, real model calls, and desktop App acceptance separately.
+
+## Documentation and distribution
+
+- English is the default documentation language. Keep root `zh.md` aligned with `README.md`, and keep the packaged English/Chinese readmes aligned under `integrations/antigravity/`.
+- Describe deliberate exclusions as product boundaries, not a promised roadmap. Distinguish local execution from potentially remote model inference.
+- Retain MIT and third-party license notices in builds. Choosing MIT does not authorize changing repository visibility, publishing npm, or replacing release assets.
+- Do not rename repository/package/plugin identifiers without explicit approval; preserve configuration and session compatibility when a rename is authorized.
