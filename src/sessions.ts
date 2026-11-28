@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Config, RoleConfig } from "./config.js";
@@ -60,4 +60,44 @@ export async function readPiSummary(directory: string): Promise<PiSummary> {
   }
   if (pending.trim()) consume(pending);
   return summary;
+}
+
+async function latestMtime(directory: string): Promise<number> {
+  let latest = (await stat(directory)).mtimeMs;
+  for (const name of await readdir(directory).catch(() => [])) {
+    const info = await stat(join(directory, name)).catch(() => undefined);
+    if (info && info.mtimeMs > latest) latest = info.mtimeMs;
+  }
+  return latest;
+}
+export async function pruneDirectories(
+  root: string,
+  { maxAgeMs, maxCount, exclude = new Set<string>(), now = Date.now() }: { maxAgeMs: number; maxCount: number; exclude?: ReadonlySet<string>; now?: number },
+): Promise<void> {
+  let entries;
+  try { entries = await readdir(root, { withFileTypes: true }); } catch { return; }
+  const items: { name: string; mtime: number }[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || exclude.has(entry.name)) continue;
+    const mtime = await latestMtime(join(root, entry.name)).catch(() => undefined);
+    if (mtime !== undefined) items.push({ name: entry.name, mtime });
+  }
+  items.sort((a, b) => b.mtime - a.mtime);
+  const cutoff = now - maxAgeMs;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
+    if (i >= maxCount || item.mtime < cutoff) {
+      await rm(join(root, item.name), { recursive: true, force: true }).catch(() => {});
+    }
+  }
+}
+export async function pruneState(
+  stateDir: string,
+  options: { activeSessions?: ReadonlySet<string>; activeRuns?: ReadonlySet<string>; now?: number } = {},
+): Promise<void> {
+  const day = 24 * 60 * 60 * 1000;
+  await Promise.all([
+    pruneDirectories(join(stateDir, "runs"), { maxAgeMs: 7 * day, maxCount: 50, exclude: options.activeRuns, now: options.now }),
+    pruneDirectories(join(stateDir, "sessions"), { maxAgeMs: 30 * day, maxCount: 100, exclude: options.activeSessions, now: options.now }),
+  ]);
 }

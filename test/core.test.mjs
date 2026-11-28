@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile, rm, access, realpath } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, writeFile, rm, access, realpath, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { Runner } from "../dist/runner.js";
 import { loadConfig } from "../dist/config.js";
 import { prepareReview } from "../dist/review.js";
 import { Processes } from "../dist/process.js";
-import { readPiSummary } from "../dist/sessions.js";
+import { pruneDirectories, readPiSummary } from "../dist/sessions.js";
 
 const root = resolve(import.meta.dirname, "..");
 async function setup(t) {
@@ -237,4 +237,28 @@ test("readPiSummary ignores a corrupted JSONL line", async t => {
   const summary = await readPiSummary(sessDir);
   assert.equal(summary.model, "m1");
   assert.equal(summary.last?.text, "ok");
+});
+test("pruneDirectories removes old/excess entries while sparing active and recently updated ones", async t => {
+  const { dir } = await setup(t);
+  const root = join(dir, "prune");
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const make = async (name, dirAgeDays, fileAgeDays) => {
+    const p = join(root, name);
+    await mkdir(p, { recursive: true });
+    const f = join(p, "data.txt");
+    await writeFile(f, name);
+    const ft = new Date(now - (fileAgeDays ?? dirAgeDays) * day);
+    const dt = new Date(now - dirAgeDays * day);
+    await utimes(f, ft, ft);
+    await utimes(p, dt, dt);
+  };
+  await make("fresh-1", 1);
+  await make("fresh-2", 2);
+  await make("fresh-3", 3);
+  await make("resumed", 20, 0.5);
+  await make("stale", 15);
+  await make("active-old", 20);
+  await pruneDirectories(root, { maxAgeMs: 7 * day, maxCount: 2, exclude: new Set(["active-old"]), now });
+  assert.deepEqual((await readdir(root)).sort(), ["active-old", "fresh-1", "resumed"]);
 });

@@ -5,7 +5,7 @@ import { loadConfig } from "./config.js";
 import type { RoleConfig } from "./config.js";
 import { Processes } from "./process.js";
 import { resolvePiLaunch } from "./pi-launch.js";
-import { createSession, readPiSummary, restoreSession } from "./sessions.js";
+import { createSession, pruneState, readPiSummary, restoreSession } from "./sessions.js";
 import type { Role, Session } from "./sessions.js";
 import { prepareReview } from "./review.js";
 
@@ -34,6 +34,7 @@ export function piArgs(session: Session, directory: string): string[] {
 export class Runner {
   readonly processes = new Processes();
   private readonly busy = new Set<string>();
+  private readonly activeRuns = new Set<string>();
   constructor(readonly configPath: string) {}
   async close() { await this.processes.close(); }
   async run(role: Role, input: TaskInput, signal?: AbortSignal): Promise<Record<string, unknown>> {
@@ -54,10 +55,12 @@ export class Runner {
       ? await restoreSession(root, input.session_id, cwd)
       : await createSession(root, role, cwd, config, roleConfig);
     if (this.busy.has(session.id)) throw new Error("This session is already running. Omit session_id for parallel work.");
+    const runId = randomUUID();
     this.busy.add(session.id);
+    this.activeRuns.add(runId);
     try {
       const directory = join(root, session.id);
-      const runDirectory = join(config.stateDir, "runs", randomUUID());
+      const runDirectory = join(config.stateDir, "runs", runId);
       await mkdir(runDirectory, { recursive: true, mode: 0o700 });
       const stdout = join(runDirectory, "stdout.txt");
       const stderr = join(runDirectory, "stderr.log");
@@ -100,6 +103,13 @@ export class Runner {
           ...(status === "failed" ? { hint: "Check pi/model settings in " + this.configPath } : {}),
         } : {}),
       };
-    } finally { this.busy.delete(session.id); }
+    } finally {
+      this.busy.delete(session.id);
+      this.activeRuns.delete(runId);
+      await pruneState(config.stateDir, {
+        activeSessions: new Set([...this.busy, session.id]),
+        activeRuns: new Set([...this.activeRuns, runId]),
+      }).catch(() => {});
+    }
   }
 }

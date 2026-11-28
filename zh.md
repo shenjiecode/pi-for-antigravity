@@ -54,7 +54,7 @@ node ./install.cjs
 插件模式下，配置与状态存放在宿主提供的 `PLUGIN_DATA` 目录：
 
 - `${PLUGIN_DATA}/config.json`：首次启动 MCP 时从 `config.example.json` 自动创建，开箱即用，直接使用你本机 `pi` 的默认模型。
-- `${PLUGIN_DATA}/state/`：会话元数据与运行输出（`runs/` 不会自动清理，可按需删除旧目录）。
+- `${PLUGIN_DATA}/state/`：会话元数据与运行输出（超过 7 天或 50 条的旧 `runs/`，以及超过 30 天或 100 条的闲置 `sessions/` 会自动清理）。
 
 实际配置路径可在 MCP 初始化信息、启动 stderr 或工具返回的 `config_path` 字段查看。
 

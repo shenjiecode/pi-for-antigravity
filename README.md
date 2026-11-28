@@ -54,7 +54,7 @@ Restart Antigravity App and check **Customizations → Installed**. Update by re
 In plugin mode, configuration and state live in the host-provided `PLUGIN_DATA` directory:
 
 - `${PLUGIN_DATA}/config.json` — auto-created on first MCP start from `config.example.json`; it works out of the box with your local `pi` default model.
-- `${PLUGIN_DATA}/state/` — session metadata and per-run logs (`runs/` grows over time; prune old run folders as needed).
+- `${PLUGIN_DATA}/state/` — session metadata and per-run logs (old runs >7d/50 and inactive sessions >30d/100 are pruned automatically).
 
 Find the active config path in MCP initialization instructions, startup stderr, or the `config_path` tool result field.
 

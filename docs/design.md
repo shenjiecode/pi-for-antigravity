@@ -41,7 +41,7 @@ Antigravity / stdio MCP client
 ## 4. Distribution & storage
 
 - **Config precedence**: `--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone platform config (`~/.config/pi-for-antigravity/` or `%APPDATA%\pi-for-antigravity\`).
-- **Plugin bootstrap**: when `PLUGIN_DATA` is set and default config is missing, initializes `${PLUGIN_DATA}/config.json` from `config.example.json` atomically without overwriting existing files. Omitting `stateDir` inside `${PLUGIN_DATA}/config.json` defaults to `${PLUGIN_DATA}/state`.
+- **Plugin bootstrap & retention**: when `PLUGIN_DATA` is set and default config is missing, initializes `${PLUGIN_DATA}/config.json` from `config.example.json` atomically without overwriting existing files. Omitting `stateDir` inside `${PLUGIN_DATA}/config.json` defaults to `${PLUGIN_DATA}/state`. Old runs (>7d or >50) and inactive sessions (>30d or >100) are pruned automatically after runs finish, excluding active runs/sessions.
 - **Distribution channels**:
   - **Repository root** (`plugin.json`, `mcp_config.json`, `rules/`, `assets/`): directly installable via `agy plugin install https://github.com/shenjiecode/pi-for-antigravity` (runs `npx -y pi-for-antigravity@<version>`).
   - **npm package (`pi-for-antigravity`)**: exposes `npx pi-for-antigravity` (stdio MCP) and `npx pi-for-antigravity install` (installs the bundled `build/antigravity` copy with pinned `process.execPath`).
