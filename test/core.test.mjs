@@ -261,4 +261,8 @@ test("pruneDirectories removes old/excess entries while sparing active and recen
   await make("active-old", 20);
   await pruneDirectories(root, { maxAgeMs: 7 * day, maxCount: 2, exclude: new Set(["active-old"]), now });
   assert.deepEqual((await readdir(root)).sort(), ["active-old", "fresh-1", "resumed"]);
+  // Independently verify maxAgeMs pruning even when within maxCount.
+  await make("only-old", 10);
+  await pruneDirectories(root, { maxAgeMs: 7 * day, maxCount: 10, exclude: new Set(["active-old"]), now });
+  assert.deepEqual((await readdir(root)).sort(), ["active-old", "fresh-1", "resumed"]);
 });

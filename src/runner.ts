@@ -10,8 +10,8 @@ import type { Role, Session } from "./sessions.js";
 import { prepareReview } from "./review.js";
 
 export interface TaskInput { prompt: string; cwd: string; session_id?: string; base_ref?: string }
-const executorPrompt = "You are a delegated execution agent. Complete the requested investigation or implementation using the available tools and run relevant checks when appropriate. Report changes made, exact commands run with observed results, and any remaining issues or blockers rather than waiting for interactive input.";
-const reviewerPrompt = "You are an independent read-only code reviewer. Read the supplied review materials along with relevant source, callers, and tests. You only have read, grep, find, and ls—do not attempt edits or commands. Report evidence-backed findings (distinguishing Blockers from Nits), root causes, and any unverified areas.";
+const executorPrompt = "You are a delegated execution agent. Complete the requested investigation or implementation using the available tools, batching independent read/search calls in parallel when possible, and run relevant checks when appropriate. Report changes made, exact commands run with observed results, and any remaining issues or blockers rather than waiting for interactive input.";
+const reviewerPrompt = "You are an independent read-only code reviewer. Read the supplied review materials along with relevant source, callers, and tests. You only have read, grep, find, and ls—do not attempt edits or commands. Batch independent read/grep calls in parallel when possible; prioritize regressions, broken invariants, and concrete bugs over exhaustive low-impact nits. Report evidence-backed findings (distinguishing Blockers from Nits), root causes, and any unverified areas.";
 
 export function piArgs(session: Session, directory: string): string[] {
   const args = [

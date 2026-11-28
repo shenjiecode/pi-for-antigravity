@@ -6,7 +6,7 @@ Read `README.md` and `docs/design.md` first.
 
 - Small stdio MCP bridge (`execute`, `review`) to the user's existing local `pi` CLI — not a general agent platform, SDK wrapper, or workflow engine.
 - Keep config minimal (runtime/storage paths + two role configs). Never install/update `pi`, manage provider auth/credentials, or bind to a specific main model/provider.
-- Executor keeps full builtin tools; reviewer is independent and read-only (`read,grep,find,ls`). Both pass `--no-extensions --no-mcp`.
+- Executor keeps full builtin tools; reviewer is independent and read-only (`read,grep,find,ls`). Both pass `--no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes`.
 - No mandatory review, auto-repair loops, task DB/polling API, file allowlists, or forced worktrees.
 - Antigravity integration is one MCP server + one short `always_on` rule (no takeover agents or hooks).
 

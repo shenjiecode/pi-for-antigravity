@@ -7,7 +7,7 @@
 ```text
 Antigravity / stdio MCP client
   └─ pi-for-antigravity (Node.js stdio server)
-       ├─ execute → pi --print --approve --tools '*' --no-extensions --no-mcp
+       ├─ execute → pi --print --approve --tools '*' --no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes
        └─ review  → git (read-only) + pi --print --no-approve --tools read,grep,find,ls ...
 ```
 
