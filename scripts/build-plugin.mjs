@@ -15,6 +15,7 @@ export async function buildPlugin(output = join(root, "build", "antigravity")) {
   const mcp = JSON.parse(await readFile(join(root, "mcp_config.json"), "utf8"));
   mcp.mcpServers.pi.command = "node";
   mcp.mcpServers.pi.args = ["$" + "{PLUGIN_ROOT}/server.cjs"];
+  delete mcp.mcpServers.pi.cwd;
   await writeFile(join(output, "mcp_config.json"), JSON.stringify(mcp, null, 2) + "\n");
   await build({
     entryPoints: [join(root, "src", "index.ts")],

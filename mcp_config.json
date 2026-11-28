@@ -4,8 +4,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "pi-for-antigravity@0.2.1"
+        "pi-for-antigravity@0.2.2"
       ],
+      "cwd": "${PLUGIN_DATA}",
       "tools": {
         "execute": {
           "eager": true,
