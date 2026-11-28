@@ -24,15 +24,32 @@ export async function restoreSession(root: string, id: string, cwd: string): Pro
   return session;
 }
 
+export interface UsageTotals { input: number; output: number; cache_read: number; cache_write: number; total: number }
 export interface PiSummary {
   file?: string; provider?: string; model?: string; thinking?: string;
   last?: { id: string; text: string; stopReason?: string; errorMessage?: string };
+  sessionTurns: number; runTurns: number; runToolCalls: number; runUsage?: UsageTotals; contextTokens?: number;
 }
-export async function readPiSummary(directory: string): Promise<PiSummary> {
+export interface ReadSummaryOptions { afterId?: string; afterFile?: string }
+const USAGE_FIELDS = ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const;
+function isFiniteNonNeg(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+function num(usage: Record<string, unknown>, field: string): number {
+  const value = usage[field];
+  return isFiniteNonNeg(value) ? value : 0;
+}
+function hasTokenUsage(usage: unknown): usage is Record<string, unknown> {
+  return !!usage && typeof usage === "object"
+    && USAGE_FIELDS.some(field => isFiniteNonNeg((usage as Record<string, unknown>)[field]));
+}
+export async function readPiSummary(directory: string, options?: ReadSummaryOptions): Promise<PiSummary> {
   const files = (await readdir(directory)).filter(f => f.endsWith(".jsonl")).sort();
   const filename = files.at(-1);
-  if (!filename) return {};
-  const summary: PiSummary = { file: join(directory, filename) };
+  if (!filename) return { sessionTurns: 0, runTurns: 0, runToolCalls: 0 };
+  const summary: PiSummary = { file: join(directory, filename), sessionTurns: 0, runTurns: 0, runToolCalls: 0 };
+  let inCurrentRun = !(options?.afterId && (!options.afterFile || summary.file === options.afterFile));
+  let runUsage: UsageTotals | undefined;
   const input = createReadStream(summary.file!, { encoding: "utf8" });
   let pending = "";
   function consume(line: string) {
@@ -43,6 +60,7 @@ export async function readPiSummary(directory: string): Promise<PiSummary> {
     if (entry.type === "thinking_level_change") summary.thinking = entry.thinkingLevel;
     if (entry.type === "message" && entry.message?.role === "assistant") {
       const message = entry.message;
+      summary.sessionTurns += 1;
       summary.provider = message.provider || summary.provider;
       summary.model = message.model || summary.model;
       summary.thinking = message.thinkingLevel || summary.thinking;
@@ -51,6 +69,29 @@ export async function readPiSummary(directory: string): Promise<PiSummary> {
         text: Array.isArray(message.content) ? message.content.filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("\n") : "",
         stopReason: message.stopReason, errorMessage: message.errorMessage,
       };
+      if (hasTokenUsage(message.usage)) {
+        const usage = message.usage;
+        const turnContext = num(usage, "input") + num(usage, "cacheRead") + num(usage, "cacheWrite");
+        const turnTotal = isFiniteNonNeg(usage.totalTokens)
+          ? usage.totalTokens
+          : turnContext + num(usage, "output");
+        if (turnContext > 0) summary.contextTokens = turnContext;
+        if (inCurrentRun && turnTotal > 0) {
+          runUsage ??= { input: 0, output: 0, cache_read: 0, cache_write: 0, total: 0 };
+          runUsage.input += num(usage, "input");
+          runUsage.output += num(usage, "output");
+          runUsage.cache_read += num(usage, "cacheRead");
+          runUsage.cache_write += num(usage, "cacheWrite");
+          runUsage.total += turnTotal;
+        }
+      }
+      if (inCurrentRun) {
+        summary.runTurns += 1;
+        if (Array.isArray(message.content)) {
+          for (const block of message.content) if (block?.type === "toolCall") summary.runToolCalls += 1;
+        }
+      }
+      if (options?.afterId && entry.id === options.afterId) inCurrentRun = true;
     }
   }
   for await (const chunk of input) {
@@ -59,6 +100,7 @@ export async function readPiSummary(directory: string): Promise<PiSummary> {
     while ((index = pending.indexOf("\n")) >= 0) { consume(pending.slice(0, index)); pending = pending.slice(index + 1); }
   }
   if (pending.trim()) consume(pending);
+  if (runUsage) summary.runUsage = runUsage;
   return summary;
 }
 

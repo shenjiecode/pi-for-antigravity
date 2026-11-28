@@ -11,11 +11,12 @@ import { prepareReview } from "./review.js";
 import { SessionProgressTracker } from "./progress.js";
 import type { ProgressSink } from "./progress.js";
 
-export interface TaskInput { prompt: string; cwd: string; session_id?: string; base_ref?: string }
+export interface TaskInput { prompt: string; cwd: string; session_id?: string; base_ref?: string; read_only?: boolean }
 const executorPrompt = "You are a delegated execution agent. Complete the requested investigation or implementation using the available tools, batching independent read/search calls in parallel when possible, and run relevant checks when appropriate. Report changes made, exact commands run with observed results, and any remaining issues or blockers rather than waiting for interactive input.";
-const reviewerPrompt = "You are an independent read-only code reviewer. Read the supplied review materials along with relevant source, callers, and tests. You only have read, grep, find, and ls—do not attempt edits or commands. Batch independent read/grep calls in parallel when possible; prioritize regressions, broken invariants, and concrete bugs over exhaustive low-impact nits. Report evidence-backed findings (distinguishing Blockers from Nits), root causes, and any unverified areas.";
+const readOnlyPrompt = "You are a delegated read-only research agent. Use only the read, grep, find, and ls tools—no edits and no shell. Batch independent lookups in parallel when possible. Report concrete file paths, symbol names, and key line numbers, plus the boundaries and contracts relevant to the task.";
+const reviewerPrompt = "You are an independent read-only code reviewer. Read the supplied review materials along with relevant source, callers, and tests. You only have read, grep, find, and ls—do not attempt edits or commands. Batch independent read/grep calls in parallel when possible. Triage risk-first: prioritize correctness, concurrency, state/storage, and cross-module contract regressions, and do not spend turns on lockfiles, generated files, or low-impact styling unless explicitly requested. Report evidence-backed findings (distinguishing Blockers from Nits), root causes, and any unverified areas.";
 
-export function piArgs(session: Session, directory: string): string[] {
+export function piArgs(session: Session, directory: string, readOnly = false): string[] {
   const args = [
     "--print", "--mode", "text",
     "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes",
@@ -26,10 +27,12 @@ export function piArgs(session: Session, directory: string): string[] {
   if (session.config.thinking) args.push("--thinking", session.config.thinking);
   if (session.role === "reviewer") {
     args.push("--no-approve", "--tools", "read,grep,find,ls");
+  } else if (readOnly) {
+    args.push("--no-approve", "--tools", "read,grep,find,ls");
   } else {
     args.push("--approve", "--tools", "*");
   }
-  const systemPrompt = [session.role === "executor" ? executorPrompt : reviewerPrompt, session.config.prompt.trim()].filter(Boolean).join("\n\n");
+  const systemPrompt = [session.role === "reviewer" ? reviewerPrompt : readOnly ? readOnlyPrompt : executorPrompt, session.config.prompt.trim()].filter(Boolean).join("\n\n");
   args.push("--append-system-prompt", systemPrompt);
   return args;
 }
@@ -78,6 +81,7 @@ export class Runner {
         : session.config.model || undefined;
       const startDetails = [
         ...(role === "executor" && input.session_id ? ["resumed"] : []),
+        ...(role === "executor" && !!input.read_only ? ["read-only"] : []),
         ...(initialModel ? [initialModel] : []),
         ...(session.config.thinking ? [`thinking: ${session.config.thinking}`] : []),
       ];
@@ -100,25 +104,33 @@ export class Runner {
       const startedAt = Date.now();
       let processResult;
       try {
-        processResult = await this.processes.run(invocation.command, [...invocation.args, ...piArgs(session, directory)], {
+        processResult = await this.processes.run(invocation.command, [...invocation.args, ...piArgs(session, directory, role === "executor" && !!input.read_only)], {
           cwd, env, input: prompt + "\n", stdout, stderr, signal,
         });
       } finally {
         await tracker?.stop();
       }
-      const summary = await readPiSummary(directory).catch(() => ({} as Awaited<ReturnType<typeof readPiSummary>>));
+      const summary = await readPiSummary(directory, { afterId: before.last?.id, afterFile: before.file }).catch(() => ({ sessionTurns: 0, runTurns: 0, runToolCalls: 0 }) as Awaited<ReturnType<typeof readPiSummary>>);
       const fresh = summary.last && summary.last.id !== before.last?.id ? summary.last : undefined;
       const text = fresh?.text ?? await readFile(stdout, "utf8");
       await writeFile(outputPath, text, { mode: 0o600 });
       const abnormal = fresh?.stopReason && fresh.stopReason !== "stop";
       const failed = processResult.code !== 0 || !!processResult.error || !!abnormal || !fresh || !text.trim();
       const status = processResult.cancelled ? "cancelled" : failed ? "failed" : "completed";
+      const elapsedMs = Date.now() - startedAt;
+      const toolCalls = Math.max(summary?.runToolCalls ?? 0, tracker?.toolCalls ?? 0);
       if (tracker) {
-        const elapsedMs = Date.now() - startedAt;
         const elapsed = elapsedMs < 10_000 ? `${(elapsedMs / 1000).toFixed(1)}s` : `${Math.round(elapsedMs / 1000)}s`;
-        const count = tracker.toolCalls;
-        emitProgress(`Finished: ${status} (${count} tool ${count === 1 ? "call" : "calls"}, ${elapsed})`);
+        emitProgress(`Finished: ${status} (${toolCalls} tool ${toolCalls === 1 ? "call" : "calls"}, ${elapsed})`);
       }
+      const stats: Record<string, unknown> = {
+        elapsed_ms: elapsedMs,
+        turns: summary?.runTurns ?? 0,
+        tool_calls: toolCalls,
+        ...(summary?.runUsage ? { usage: summary.runUsage } : {}),
+        ...(summary?.contextTokens !== undefined ? { context_tokens: summary.contextTokens } : {}),
+        ...(summary && summary.sessionTurns > summary.runTurns ? { session_turns: summary.sessionTurns } : {}),
+      };
       const outputLimit = 24000;
       const provider = summary.provider || session.config.provider;
       const model = summary.model || session.config.model;
@@ -130,6 +142,8 @@ export class Runner {
         ...(summary.thinking ? { thinking_effective: summary.thinking } : {}),
         result: text.slice(0, outputLimit),
         ...(text.length > outputLimit ? { truncated: true, note: "Result shortened for context. Read output_path for the complete answer." } : {}),
+        stats,
+        ...(role === "executor" && !!input.read_only ? { read_only: true } : {}),
         output_path: outputPath, stderr_path: stderr, ...(summary.file ? { session_path: summary.file } : {}),
         ...(status !== "completed" ? {
           error: processResult.error || fresh?.errorMessage || (abnormal ? "pi stopped with " + fresh?.stopReason : (!fresh || !text.trim()) && processResult.code === 0 ? "pi returned no new final assistant answer" : "pi exited with code " + processResult.code + (processResult.signal ? " (" + processResult.signal + ")" : "")),

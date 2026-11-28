@@ -47,7 +47,7 @@ async function main() {
     console.log([
       "pi-for-antigravity [--config /path/config.json]",
       "pi-for-antigravity install [--target /path/to/plugin] [--config /path/config.json]",
-      "pi-for-antigravity execute [--cwd /path] [--prompt \"...\"] [--session-id <uuid>] [--config /path/config.json] [--quiet]",
+      "pi-for-antigravity execute [--cwd /path] [--prompt \"...\"] [--session-id <uuid>] [--read-only] [--config /path/config.json] [--quiet]",
       "pi-for-antigravity review [--cwd /path] [--prompt \"...\"] [--base-ref HEAD] [--config /path/config.json] [--quiet]",
       "",
       "Local stdio MCP & CLI fallback: execute + optional read-only review.",

@@ -66,6 +66,34 @@ test("disabled reviewer is not exposed and invalid calls return errors", async t
   assert.equal((await client.callTool({ name: "review", arguments: { cwd, prompt: "test" } })).isError, true);
   assert.equal((await client.callTool({ name: "execute", arguments: { cwd: "relative", prompt: "test" } })).isError, true);
 });
+test("execute read_only restricts tools, advertises read-only progress, and resumes restore full tools", async t => {
+  const { client, cwd } = await setup(t);
+  const listed = (await client.listTools()).tools.find(tool => tool.name === "execute");
+  assert.match(listed.description, /read_only/);
+  assert.match(listed.inputSchema.properties.read_only.description, /read, grep, find, ls/);
+  const events = [];
+  const first = await client.callTool(
+    { name: "execute", arguments: { cwd, prompt: JSON.stringify({ mode: "echo" }), read_only: true } },
+    undefined,
+    { onprogress: event => events.push(event) },
+  );
+  assert.equal(first.isError, false);
+  const result = first.structuredContent;
+  assert.equal(result.read_only, true);
+  assert.match(events[0].message, /^Started executor \(read-only, fake\/worker, thinking: low\)$/);
+  const args = JSON.parse(result.result).args;
+  assert.ok(args.includes("--no-approve"));
+  assert.ok(!args.includes("--approve"));
+  assert.equal(args[args.indexOf("--tools") + 1], "read,grep,find,ls");
+
+  const resumed = await client.callTool({ name: "execute", arguments: { cwd, prompt: JSON.stringify({ mode: "echo" }), session_id: result.session_id } });
+  assert.equal(resumed.isError, false);
+  const resumedResult = resumed.structuredContent;
+  assert.ok(!("read_only" in resumedResult));
+  const resumedArgs = JSON.parse(resumedResult.result).args;
+  assert.ok(resumedArgs.includes("--approve"));
+  assert.equal(resumedArgs[resumedArgs.indexOf("--tools") + 1], "*");
+});
 test("MCP request cancellation terminates execution and its child", async t => {
   const { client, cwd } = await setup(t);
   const controller = new AbortController();

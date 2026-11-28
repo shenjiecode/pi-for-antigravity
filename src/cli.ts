@@ -9,9 +9,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function usage(role: Role): string {
   if (role === "executor") {
     return [
-      "pi-for-antigravity execute [--cwd /path/to/repo] [--prompt \"...\"] [--session-id <uuid>] [--config /path/config.json] [--quiet]",
+      "pi-for-antigravity execute [--cwd /path/to/repo] [--prompt \"...\"] [--session-id <uuid>] [--read-only] [--config /path/config.json] [--quiet]",
       "",
       "Run a delegated local pi executor and print structured JSON to stdout (progress to stderr).",
+      "--read-only restricts the run to read, grep, find, and ls (no edits or shell).",
       "If --prompt is omitted, reads the prompt from stdin.",
     ].join("\n");
   }
@@ -35,7 +36,11 @@ async function readStdin(): Promise<string> {
   return data;
 }
 
-function parseCliArgs(role: Role, argv: string[]) {
+interface ParsedTaskArgs {
+  cwd?: string; prompt?: string; config?: string; quiet?: boolean; help?: boolean;
+  sessionId?: string; baseRef?: string; readOnly?: boolean;
+}
+function parseCliArgs(role: Role, argv: string[]): ParsedTaskArgs {
   const common = {
     cwd: { type: "string" as const },
     prompt: { type: "string" as const, short: "p" },
@@ -46,11 +51,11 @@ function parseCliArgs(role: Role, argv: string[]) {
   if (role === "executor") {
     const { values } = parseArgs({
       args: argv,
-      options: { ...common, "session-id": { type: "string" } },
+      options: { ...common, "session-id": { type: "string" }, "read-only": { type: "boolean" } },
       strict: true,
       allowPositionals: false,
     });
-    return { ...values, sessionId: values["session-id"], baseRef: undefined };
+    return { ...values, sessionId: values["session-id"], baseRef: undefined, readOnly: values["read-only"] === true };
   }
   const { values } = parseArgs({
     args: argv,
@@ -58,7 +63,7 @@ function parseCliArgs(role: Role, argv: string[]) {
     strict: true,
     allowPositionals: false,
   });
-  return { ...values, sessionId: undefined, baseRef: values["base-ref"] };
+  return { ...values, sessionId: undefined, baseRef: values["base-ref"], readOnly: false };
 }
 
 export async function runCliTask(role: Role, argv: string[]): Promise<void> {
@@ -75,7 +80,7 @@ export async function runCliTask(role: Role, argv: string[]): Promise<void> {
     throw new Error("Prompt must not be empty.");
   }
 
-  const { sessionId, baseRef } = values;
+  const { sessionId, baseRef, readOnly } = values;
   if (sessionId !== undefined && !UUID_RE.test(sessionId)) {
     throw new Error("Invalid --session-id: expected a UUID.");
   }
@@ -108,6 +113,7 @@ export async function runCliTask(role: Role, argv: string[]): Promise<void> {
         cwd,
         ...(sessionId ? { session_id: sessionId } : {}),
         ...(baseRef ? { base_ref: baseRef } : {}),
+        ...(readOnly ? { read_only: true } : {}),
       },
       controller.signal,
       onProgress,

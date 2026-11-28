@@ -19,9 +19,10 @@ Keep planning, architecture, key design decisions, and final judgment in the mai
 
 ## 2. How to Scope & Stay in Control
 
-- For complex refactors or new harnesses, settle boundaries, interfaces, and invariants yourself first (run a read-only `execute` scan stating `"do not modify files"` if needed).
+- For complex refactors or new harnesses, settle boundaries, interfaces, and key invariants (e.g., storage, concurrency, failure semantics) yourself first—use `read_only: true` (`--read-only` in CLI) for pure code exploration (ask for key paths, symbols, and boundaries), or default `execute` stating `"do not modify files"` when baseline commands are needed.
 - Scope each `execute` call to **one cohesive, verifiable milestone**—neither one giant dump bundling an entire subsystem nor fragmented micro-edits.
-- Spot-check key changes between milestones before launching the next chunk; reuse `session_id` to continue context, and avoid overlapping edits or concurrent test runs when running parallel calls.
+- Start milestone spot-checks from core contracts and high-risk state/storage code, reading deeper whenever anything looks off.
+- Reuse `session_id` for tight follow-ups on overlapping files; start fresh across distinct phases or when `stats.context_tokens` / `stats.session_turns` grows large. When running parallel calls across interacting modules, state shared contracts explicitly (e.g., exact routes, types, invariants) and avoid overlapping edits or concurrent test runs.
 - Require `execute` to report **exact commands run and observed outcomes**; never claim checks passed without evidence.
 
 ## 3. How to Invoke
@@ -39,6 +40,14 @@ When MCP tools are not configured, run `pi-for-antigravity` directly via your sh
 #### Delegated execution (`execute`)
 
 Pipe the prompt via heredoc (`<<'EOF'`) to avoid shell-escaping issues:
+
+```bash
+npx -y pi-for-antigravity execute --cwd /abs/path/to/repo --read-only <<'EOF'
+Map the architecture, key file paths, exported interfaces, and state boundaries.
+EOF
+```
+
+Omit `--read-only` for implementation, multi-file edits, or baseline test commands:
 
 ```bash
 npx -y pi-for-antigravity execute --cwd /abs/path/to/repo <<'EOF'
@@ -67,7 +76,7 @@ EOF
 
 #### CLI behavior & outputs
 
-- **`stdout`**: structured JSON with `status` (`completed` | `failed` | `cancelled`), `session_id`, `config_path`, `result` (up to 24,000 chars inline), `output_path` (full text), and `stderr_path`.
+- **`stdout`**: structured JSON with `status` (`completed` | `failed` | `cancelled`), `session_id`, `config_path`, `result` (up to 24,000 chars inline), `stats` (`elapsed_ms`, `turns`, `tool_calls`, plus optional `usage`, `context_tokens`, `session_turns`), `output_path` (full text), and `stderr_path`.
 - **`stderr`**: live `[pi] ...` progress lines (pass `--quiet` to suppress).
 - **Exit code**: `0` on `completed`, non-zero on failure/cancellation.
 - **Configuration**: pass `--config /abs/path/config.json` or rely on the default standalone config (`~/.config/pi-for-antigravity/config.json` on Linux/macOS, `%APPDATA%\pi-for-antigravity\config.json` on Windows; auto-uses your local `pi` default model if omitted).

@@ -20,6 +20,17 @@ function parsePorcelainZ(raw: string): string[] {
   return lines;
 }
 
+const LOCKFILE_BASENAMES: ReadonlySet<string> = new Set([
+  "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+  "deno.lock", "cargo.lock", "poetry.lock", "uv.lock", "pipfile.lock", "pdm.lock", "gemfile.lock", "composer.lock",
+  "go.sum", "flake.lock", "pubspec.lock", "packages.lock.json", "gradle.lockfile", "mix.lock",
+  "podfile.lock", "package.resolved",
+]);
+function isLockfile(path: string): boolean {
+  const base = path.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+  return LOCKFILE_BASENAMES.has(base);
+}
+
 export async function prepareReview(processes: Processes, cwd: string, directory: string, baseRef?: string, signal?: AbortSignal): Promise<string> {
   let sequence = 0;
   const git = async (args: string[], gitCwd = cwd) => {
@@ -54,10 +65,20 @@ export async function prepareReview(processes: Processes, cwd: string, directory
   if (base.code === 0) {
     const oid = base.text.trim();
     const stat = await git(["diff", "--stat", "--no-ext-diff", "--no-color", "--find-renames", oid, "--"], repoRoot);
-    const diff = await git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", oid, "--"], repoRoot);
+    const changed = await git(["diff", "--name-only", "-z", "--no-ext-diff", "--no-renames", oid, "--"], repoRoot);
+    const omittedLockfiles = changed.code === 0 ? changed.text.split("\0").filter(path => path && isLockfile(path)) : [];
+    const diff = await git(
+      omittedLockfiles.length
+        ? ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", oid, "--", ".", ...omittedLockfiles.map(p => ":(literal,exclude)" + p)]
+        : ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", oid, "--"],
+      repoRoot,
+    );
     if (diff.code !== 0) throw new Error("Cannot collect diff: " + diff.stderr);
     text += `\n## Baseline\n${oid}\n`;
     if (stat.code === 0 && stat.text.trim()) text += `\n## Diff summary\n${stat.text.trim()}\n`;
+    if (omittedLockfiles.length) {
+      text += `\n## Omitted lockfiles\n${omittedLockfiles.join("\n")}\nLockfile churn is excluded from the tracked-file diff below; read these files directly with the read tool if their contents are needed.\n`;
+    }
     text += `\nTracked-file diff: ${JSON.stringify(diff.path)}\nRead the diff file as needed.\n`;
   } else {
     const tracked = await git(["ls-files", "-z", "--full-name"], repoRoot);

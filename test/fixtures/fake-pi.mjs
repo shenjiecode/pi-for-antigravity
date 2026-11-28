@@ -44,12 +44,17 @@ if (task.mode === "peer") {
   }
 }
 if (task.mode === "delay") await new Promise(resolve => setTimeout(resolve, 500));
+const stepsUsage = [
+  { input: 100, output: 20, cacheRead: 10, cacheWrite: 5, totalTokens: 135 },
+  { input: 200, output: 40, cacheRead: 20, cacheWrite: 10, totalTokens: 270 },
+  { input: 300, output: 60, cacheRead: 30, cacheWrite: 15, totalTokens: 405 },
+];
 if (task.mode === "steps") {
   const stepPath = join(process.cwd(), "src/app.ts");
-  await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, content: [{ type: "thinking", thinking: "DO_NOT_LEAK_THINKING" }, { type: "toolCall", id: "c1", name: "read", arguments: { path: stepPath, offset: 10 } }], stopReason: "toolUse" } });
+  await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, usage: stepsUsage[0], content: [{ type: "thinking", thinking: "DO_NOT_LEAK_THINKING" }, { type: "toolCall", id: "c1", name: "read", arguments: { path: stepPath, offset: 10 } }], stopReason: "toolUse" } });
   await new Promise(resolve => setTimeout(resolve, 60));
   await entry({ type: "message", id: randomUUID(), message: { role: "toolResult", toolCallId: "c1", toolName: "read", content: [{ type: "text", text: "ok" }], isError: false } });
-  await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, content: [{ type: "toolCall", id: "c2", name: "edit", arguments: { path: stepPath } }, { type: "toolCall", id: "c3", name: "bash", arguments: { command: "npm test\necho done" } }], stopReason: "toolUse" } });
+  await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, usage: stepsUsage[1], content: [{ type: "toolCall", id: "c2", name: "edit", arguments: { path: stepPath } }, { type: "toolCall", id: "c3", name: "bash", arguments: { command: "npm test\necho done" } }], stopReason: "toolUse" } });
   await new Promise(resolve => setTimeout(resolve, 60));
   await entry({ type: "message", id: randomUUID(), message: { role: "toolResult", toolCallId: "c3", toolName: "bash", content: [{ type: "text", text: "1 test failed\nAssertionError" }], isError: true } });
 }
@@ -61,6 +66,7 @@ let text = task.mode === "long" ? "x".repeat(50000) : JSON.stringify({
 });
 if (task.mode === "fail") { console.error("intentional failure"); text = "partial answer"; }
 const stopReason = task.mode === "fail" ? "error" : task.mode === "length" ? "length" : "stop";
-await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, content: [{ type: "thinking", thinking: "DO_NOT_LEAK_THINKING" }, { type: "text", text }], stopReason } });
+const finalUsage = task.usage ?? (task.mode === "steps" ? stepsUsage[2] : undefined);
+await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, ...(finalUsage ? { usage: finalUsage } : {}), content: [{ type: "thinking", thinking: "DO_NOT_LEAK_THINKING" }, { type: "text", text }], stopReason } });
 process.stdout.write(text + "\n");
 process.exitCode = task.mode === "fail" ? 1 : 0;

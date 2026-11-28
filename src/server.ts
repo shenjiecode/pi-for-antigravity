@@ -45,8 +45,13 @@ export async function createServer(configPath: string) {
   };
   server.registerTool("execute", {
     title: "Delegate execution to pi",
-    description: "Run a local pi executor with full builtin tools (files, search, shell) for broad codebase search, multi-file edits/refactors, tests, or log analysis. Concurrent calls share cwd; runs without extensions or nested MCP. Pass session_id to continue an earlier session.",
-    inputSchema: { prompt, cwd, session_id: z.string().uuid().optional().describe("Earlier executor session_id to resume; omit to start fresh.") },
+    description: "Run a local pi executor with full builtin tools (files, search, shell) for broad codebase search, multi-file edits/refactors, tests, or log analysis; optionally pass read_only to restrict the run to read/grep/find/ls exploration. Concurrent calls share cwd; runs without extensions or nested MCP. Pass session_id to continue an earlier session.",
+    inputSchema: {
+      prompt,
+      cwd,
+      session_id: z.string().uuid().optional().describe("Earlier executor session_id to resume; omit to start fresh."),
+      read_only: z.boolean().optional().describe("Restrict this call to read-only tools (read, grep, find, ls; no edits or shell). Use for pure codebase exploration; omit when shell commands or edits are needed."),
+    },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   }, (args, extra) => invoke("executor", args, extra));
   if (config.roles.reviewer.enabled) {

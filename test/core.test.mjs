@@ -238,6 +238,158 @@ test("readPiSummary ignores a corrupted JSONL line", async t => {
   assert.equal(summary.model, "m1");
   assert.equal(summary.last?.text, "ok");
 });
+test("readPiSummary tracks per-run turns, tool calls, usage and context size", async t => {
+  const { dir } = await setup(t);
+  const sessDir = join(dir, "stats-sess");
+  await mkdir(sessDir);
+  const assistant = (id, usage, toolCalls = 0) => JSON.stringify({
+    type: "message", id,
+    message: {
+      role: "assistant",
+      content: [
+        ...Array.from({ length: toolCalls }, (_, i) => ({ type: "toolCall", id: `call-${id}-${i}`, name: "read", arguments: {} })),
+        { type: "text", text: "t-" + id },
+      ],
+      ...(usage ? { usage } : {}),
+      stopReason: "stop",
+    },
+  });
+  const file = join(sessDir, "s.jsonl");
+  await writeFile(file, [
+    assistant("a1", { input: 10, output: 2, cacheRead: 1, cacheWrite: 0, totalTokens: 13 }, 1),
+    assistant("a2", {}, 2), // usage object without any valid token field
+    assistant("a3", { input: -5, output: "x" }, 1), // invalid usage values are ignored entirely
+    assistant("a4", { input: 4, output: 1, cacheRead: 2, cacheWrite: 3 }), // total derived when totalTokens is missing
+  ].join("\n") + "\n");
+  const all = await readPiSummary(sessDir);
+  assert.equal(all.sessionTurns, 4);
+  assert.equal(all.runTurns, 4);
+  assert.equal(all.runToolCalls, 4);
+  assert.deepEqual(all.runUsage, { input: 14, output: 3, cache_read: 3, cache_write: 3, total: 23 });
+  assert.equal(all.contextTokens, 9);
+
+  const afterA2 = await readPiSummary(sessDir, { afterId: "a2", afterFile: file });
+  assert.equal(afterA2.sessionTurns, 4);
+  assert.equal(afterA2.runTurns, 2);
+  assert.equal(afterA2.runToolCalls, 1);
+  assert.deepEqual(afterA2.runUsage, { input: 4, output: 1, cache_read: 2, cache_write: 3, total: 10 });
+  assert.equal(afterA2.contextTokens, 9);
+
+  const missingId = await readPiSummary(sessDir, { afterId: "nope", afterFile: file });
+  assert.equal(missingId.sessionTurns, 4);
+  assert.equal(missingId.runTurns, 0);
+  assert.equal(missingId.runToolCalls, 0);
+  assert.equal(missingId.runUsage, undefined);
+
+  const otherFile = await readPiSummary(sessDir, { afterId: "a1", afterFile: join(sessDir, "other.jsonl") });
+  assert.equal(otherFile.runTurns, 4);
+
+  const emptyDir = join(dir, "empty-sess");
+  await mkdir(emptyDir);
+  assert.deepEqual(await readPiSummary(emptyDir), { sessionTurns: 0, runTurns: 0, runToolCalls: 0 });
+});
+test("runner reports per-run stats without double-counting resumed turns", async t => {
+  const { cwd, runner } = await setup(t);
+  const fresh = await runner.run("executor", { cwd, prompt: task("echo") });
+  assert.equal(fresh.status, "completed");
+  assert.equal(fresh.stats.turns, 1);
+  assert.equal(fresh.stats.tool_calls, 0);
+  assert.ok(Number.isFinite(fresh.stats.elapsed_ms) && fresh.stats.elapsed_ms >= 0);
+  assert.ok(!("usage" in fresh.stats));
+  assert.ok(!("context_tokens" in fresh.stats));
+  assert.ok(!("session_turns" in fresh.stats));
+
+  const steps = await runner.run("executor", { cwd, prompt: task("steps") });
+  assert.equal(steps.status, "completed");
+  assert.equal(steps.stats.turns, 3);
+  assert.equal(steps.stats.tool_calls, 3);
+  assert.deepEqual(steps.stats.usage, { input: 600, output: 120, cache_read: 60, cache_write: 30, total: 810 });
+  assert.equal(steps.stats.context_tokens, 345);
+  assert.ok(!("session_turns" in steps.stats));
+
+  const resumed = await runner.run("executor", {
+    cwd,
+    session_id: steps.session_id,
+    prompt: task("echo", { usage: { input: 5, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 6 } }),
+  });
+  assert.equal(resumed.stats.turns, 1);
+  assert.equal(resumed.stats.tool_calls, 0);
+  assert.deepEqual(resumed.stats.usage, { input: 5, output: 1, cache_read: 0, cache_write: 0, total: 6 });
+  assert.equal(resumed.stats.context_tokens, 5);
+  assert.equal(resumed.stats.session_turns, 4);
+
+  const again = await runner.run("executor", { cwd, session_id: steps.session_id, prompt: task("echo") });
+  assert.equal(again.stats.turns, 1);
+  assert.equal(again.stats.tool_calls, 0);
+  assert.ok(!("usage" in again.stats));
+  assert.equal(again.stats.context_tokens, 5);
+  assert.equal(again.stats.session_turns, 5);
+
+  const failedZero = await runner.run("executor", {
+    cwd,
+    session_id: steps.session_id,
+    prompt: task("fail", { usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 } }),
+  });
+  assert.equal(failedZero.status, "failed");
+  assert.ok(!("usage" in failedZero.stats));
+  assert.equal(failedZero.stats.context_tokens, 5);
+  assert.equal(failedZero.stats.session_turns, 6);
+});
+test("review diff excludes lockfile churn while keeping source hunks and summary entries", async t => {
+  const { dir } = await setup(t);
+  const repo = join(dir, "repo");
+  await mkdir(join(repo, "packages", "web"), { recursive: true });
+  git(repo, "init", "-q");
+  git(repo, "config", "user.name", "Test"); git(repo, "config", "user.email", "test@example.invalid");
+  await writeFile(join(repo, "app.ts"), "export {};\n");
+  await writeFile(join(repo, "package-lock.json"), "{\n  \"lockfileVersion\": 3\n}\n");
+  await writeFile(join(repo, "packages/web/pnpm-lock.yaml"), "lockfileVersion: 5.3\n");
+  await writeFile(join(repo, "Cargo.lock"), "[[package]]\nname = \"old\"\n");
+  git(repo, "add", "."); git(repo, "commit", "-qm", "initial");
+  await writeFile(join(repo, "app.ts"), "export const answer = 42;\n");
+  await writeFile(join(repo, "package-lock.json"), "{\n  \"lockfileVersion\": 9\n}\n");
+  await mkdir(join(repo, "apps", "web"), { recursive: true });
+  git(repo, "mv", "packages/web/pnpm-lock.yaml", "apps/web/pnpm-lock.yaml");
+  await writeFile(join(repo, "Cargo.lock"), "[[package]]\nname = \"new\"\n");
+  const proc = new Processes();
+  t.after(() => proc.close());
+  const out = join(dir, "review");
+  await mkdir(out);
+  const material = await prepareReview(proc, repo, out);
+  const text = await readFile(material, "utf8");
+  assert.ok(text.includes("## Diff summary"));
+  for (const name of ["package-lock.json", "pnpm-lock.yaml", "Cargo.lock", "app.ts"]) assert.ok(text.includes(name), name);
+  assert.ok(text.includes("packages/web/pnpm-lock.yaml"));
+  assert.ok(text.includes("apps/web/pnpm-lock.yaml"));
+  assert.ok(text.includes("## Omitted lockfiles"));
+  assert.match(text, /read these files directly with the read tool/i);
+  const diffPath = JSON.parse(text.match(/Tracked-file diff: ("[^"]+")/)[1]);
+  const diff = await readFile(diffPath, "utf8");
+  assert.ok(diff.includes("+export const answer = 42;"));
+  assert.ok(!diff.includes("lockfileVersion"));
+  assert.ok(!diff.includes("[[package]]"));
+});
+test("lockfile-only changes still produce review materials with an empty diff", async t => {
+  const { dir } = await setup(t);
+  const repo = join(dir, "repo");
+  await mkdir(repo, { recursive: true });
+  git(repo, "init", "-q");
+  git(repo, "config", "user.name", "Test"); git(repo, "config", "user.email", "test@example.invalid");
+  await writeFile(join(repo, "package-lock.json"), "{\n  \"lockfileVersion\": 3\n}\n");
+  git(repo, "add", "."); git(repo, "commit", "-qm", "initial");
+  await writeFile(join(repo, "package-lock.json"), "{\n  \"lockfileVersion\": 9\n}\n");
+  const proc = new Processes();
+  t.after(() => proc.close());
+  const out = join(dir, "review");
+  await mkdir(out);
+  const material = await prepareReview(proc, repo, out);
+  const text = await readFile(material, "utf8");
+  assert.ok(text.includes("## Omitted lockfiles"));
+  assert.ok(text.includes("package-lock.json"));
+  assert.ok(text.includes("## Diff summary"));
+  const diffPath = JSON.parse(text.match(/Tracked-file diff: ("[^"]+")/)[1]);
+  assert.equal((await readFile(diffPath, "utf8")).trim(), "");
+});
 test("pruneDirectories removes old/excess entries while sparing active and recently updated ones", async t => {
   const { dir } = await setup(t);
   const root = join(dir, "prune");

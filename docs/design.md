@@ -18,18 +18,18 @@ Antigravity / stdio MCP client
 ## 2. Tool contracts
 
 ### `execute`
-- Inputs: `prompt`, absolute `cwd`, optional `session_id`.
-- Runs with full builtin tools (disabling extensions, nested MCP, skills, prompt templates, and themes); starts fresh unless `session_id` is supplied.
+- Inputs: `prompt`, absolute `cwd`, optional `session_id`, optional `read_only`.
+- Runs with full builtin tools by default (disabling extensions, nested MCP, skills, prompt templates, and themes); passing `read_only: true` restricts that invocation to `--no-approve --tools read,grep,find,ls` with a read-only research system prompt. Starts fresh unless `session_id` is supplied.
 - Resumed sessions must match `role === "executor"` and canonical `cwd`, and retain their saved model/runtime settings.
 - Same-session overlap is rejected (`busy` guard). Different sessions may run concurrently and share `cwd`.
 
 ### `review`
 - Inputs: `prompt`, absolute `cwd`, optional `base_ref` (default `HEAD`).
 - Always fresh; disables skills, prompt templates, themes, and approvals, limiting tools to `read,grep,find,ls` (a tool boundary, not an OS sandbox).
-- Server prepares `review.md` via fixed read-only Git commands (`status`, `ls-files --others`, `diff --stat`, `diff`) scoped consistently to the repository root; handles non-Git and unborn repos explicitly and rejects invalid explicit `base_ref`.
+- Server prepares `review.md` via fixed read-only Git commands (`status`, `ls-files --others`, `diff --stat`, `diff --name-only`, `diff`) scoped consistently to the repository root; common lockfiles remain in `Diff summary` and are listed as omitted from the tracked-file diff so the reviewer focuses on code changes while still able to `read` them if needed. Handles non-Git and unborn repos explicitly and rejects invalid explicit `base_ref`.
 
 ### Outputs & failure detection
-- Returns `status`, `role`, `session_id`, `config_path`, inline `result` (max 24,000 chars), `output_path`, `stderr_path`, optional `provider`/`model`/`thinking_requested`/`thinking_effective`/`session_path`, and a config `hint` on failure.
+- Returns `status`, `role`, `session_id`, `config_path`, inline `result` (max 24,000 chars), compact `stats` (`elapsed_ms`, `turns`, `tool_calls`, plus optional `usage`, `context_tokens`, `session_turns`), `output_path`, `stderr_path`, optional `read_only`/`provider`/`model`/`thinking_requested`/`thinking_effective`/`session_path`, and a config `hint` on failure.
 - When an MCP client supplies `_meta.progressToken`, streams concise `notifications/progress` updates (start, model, tool calls, tool errors, finish) by tailing newly appended lines of the active `pi` session `.jsonl` without altering `pi --mode text` output or leaking thinking text.
 - Compares the final assistant message ID in the session `.jsonl` before and after execution so a failed resume never returns a stale prior answer. Non-zero exit, abnormal `stopReason`, or empty output marks `status: "failed"`.
 

@@ -21,6 +21,21 @@
 Antigravity → 本地 stdio MCP → 本机 pi CLI → 你配置的模型服务
 ```
 
+## 真实重构参考数据
+
+以下数据取自一次 46 个文件、3,500+ 行删改的真实全栈重构任务（仅作单次实测参考，非标准化 Benchmark；实际耗时、缓存命中率与费用取决于仓库规模和所配模型）：
+
+| 维度 | 主模型（Main agent） | `pi` MCP（5 次 `execute` + 1 次 `review`） | `pi` 承担占比 |
+| --- | ---: | ---: | ---: |
+| 推理轮次 | 25 | 150 | **85.7%** |
+| 工具调用 | 85 | 271 | **76.1%** |
+| 总 Token（含缓存读取） | 2.72M | 7.53M | **73.5%** |
+| 有效非缓存 Token（输入+输出） | 348K | 487K | **58.3%** |
+| 输出 Token（含思考） | 36K | 104K | **74.4%** |
+
+- **成本与延迟权衡**：5 次 `execute`（`glm-5.3-flash`，约 95% 缓存命中）总估算约 **$0.25**；单次耗时约 1.5–4 分钟（互不重叠的模块可并行），全仓 `review` 耗时约 4 分钟。
+- **独立审查价值**：在 44/44 测试全部通过的情况下，全新只读 `review`（`glm-5.4`）仍挖出 1 个真实数据丢失级 Blocker 及多处并发与状态一致性隐患。
+
 ## 前置要求
 
 - **Node.js >= 22.19**
@@ -96,11 +111,11 @@ node ./install.cjs
 
 | 工具 | 参数 | 行为 |
 | --- | --- | --- |
-| `execute` | `prompt`、绝对路径 `cwd`、可选 `session_id` | 完整内置工具；不同会话可并行但共享 `cwd`（同一会话禁止并发）。 |
-| `review` | `prompt`、绝对路径 `cwd`、可选 `base_ref` | 全新上下文；仅 `read,grep,find,ls`；附带 diff 摘要与未跟踪文件清单。 |
+| `execute` | `prompt`、绝对路径 `cwd`、可选 `session_id`、可选 `read_only` | 默认完整内置工具（设 `read_only: true` 则本次仅限 `read,grep,find,ls`，禁止修改与 shell）；不同会话可并行但共享 `cwd`（同一会话禁止并发）。 |
+| `review` | `prompt`、绝对路径 `cwd`、可选 `base_ref` | 全新上下文；仅 `read,grep,find,ls`；附带 diff 摘要（主 diff 文件自动省略常见 lockfile 噪音）与未跟踪文件清单。 |
 
 - 两个角色均以 `pi --print --no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes` 启动，保持干净的运行环境（不支持依赖 provider 扩展的模型）。
-- 长输出内联截断为 24,000 字符，完整内容保存在 `output_path`。
+- 返回值附带精简 `stats`（`elapsed_ms`、`turns`、`tool_calls`，以及可用时的 `usage`、`context_tokens`、`session_turns`），便于主模型感知会话上下文增长并决定何时新开会话。长文本内联截断为 24,000 字符，完整内容保存在 `output_path`。
 - Antigravity 命名空间为 `pi-for-antigravity_pi`，启用 eager 加载与宿主后台运行。headless `agy` 需显式放行权限，例如 `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`。
 - 边界：不捆绑 `pi`/SDK，不管理模型凭据或账号，不含自动返修/审批循环，不做远程或 WSL 桥接。
 
@@ -109,7 +124,7 @@ node ./install.cjs
 其他编码 Agent（Claude Code、Cursor、Codex 等）可直接接入 stdio MCP，或安装仓库附带的 Agent Skill 作为免配 MCP 的 CLI 降级方案：
 
 - **Agent Skill（CLI 降级）**：安装 [skills/pi-delegation/SKILL.md](skills/pi-delegation/SKILL.md)（例如 `npx skills add shenjiecode/pi-for-antigravity`）——若当前环境已有 MCP 工具则优先调用 MCP，未配置 MCP 时自动降级到下面的 CLI 子命令。
-- **直接 CLI 调用**：`npx -y pi-for-antigravity execute --cwd /abs/path`（可选 `--session-id <uuid>`）或 `review --cwd /abs/path`（可选 `--base-ref HEAD`）。支持 `--prompt "..."` 或通过 stdin 传入 prompt；`stdout` 输出结构化 JSON，`stderr` 输出实时进度（加 `--quiet` 可关闭进度）。
+- **直接 CLI 调用**：`npx -y pi-for-antigravity execute --cwd /abs/path`（可选 `--session-id <uuid>`、`--read-only`）或 `review --cwd /abs/path`（可选 `--base-ref HEAD`）。支持 `--prompt "..."` 或通过 stdin 传入 prompt；`stdout` 输出结构化 JSON，`stderr` 输出实时进度（加 `--quiet` 可关闭进度）。
 - **独立 stdio MCP**：直接启动 `npx -y pi-for-antigravity --config /abs/path/config.json`。
 
 ## 开发

@@ -21,6 +21,21 @@ The main agent keeps planning, coordination, native tools/Browser, and final jud
 Antigravity → local stdio MCP → local pi CLI → your configured model provider
 ```
 
+## Real-world example
+
+Numbers from a single 46-file, 3,500+ line full-stack refactor (not a standardized benchmark; latency, cache hit rate, and cost depend on your repo and models):
+
+| Metric | Main agent | `pi` MCP (5 `execute` + 1 `review`) | Offloaded to `pi` |
+| --- | ---: | ---: | ---: |
+| Inference turns | 25 | 150 | **85.7%** |
+| Tool calls | 85 | 271 | **76.1%** |
+| Total tokens (incl. cache read) | 2.72M | 7.53M | **73.5%** |
+| Non-cached tokens (input + output) | 348K | 487K | **58.3%** |
+| Output tokens (incl. thinking) | 36K | 104K | **74.4%** |
+
+- **Cost & latency trade-off**: the 5 `execute` runs (`glm-5.3-flash`, ~95% cache hit) cost roughly **$0.25** total; individual calls took ~1.5–4 min (non-overlapping modules ran in parallel), and the full-repo `review` took ~4 min.
+- **Independent review catch**: with 44/44 tests already green, the fresh read-only `review` (`glm-5.4`) still surfaced 1 real data-loss blocker plus multiple concurrency and state-consistency bugs.
+
 ## Requirements
 
 - **Node.js >= 22.19**
@@ -96,11 +111,11 @@ Per role, `provider`, `model`, and `thinking` are optional: omit them (as `confi
 
 | Tool | Args | Behavior |
 | --- | --- | --- |
-| `execute` | `prompt`, absolute `cwd`, optional `session_id` | Full builtin tools; concurrent sessions share `cwd` (same session rejects overlap). |
-| `review` | `prompt`, absolute `cwd`, optional `base_ref` | Fresh context; read-only tools (`read,grep,find,ls`); includes diff summary and untracked files. |
+| `execute` | `prompt`, absolute `cwd`, optional `session_id`, optional `read_only` | Full builtin tools by default (`read_only: true` restricts a call to `read,grep,find,ls` with no edits/shell); concurrent sessions share `cwd` (same session rejects overlap). |
+| `review` | `prompt`, absolute `cwd`, optional `base_ref` | Fresh context; read-only tools (`read,grep,find,ls`); includes diff summary (with lockfile churn omitted from the main diff file) and untracked files. |
 
 - Both roles run `pi --print --no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes` for an isolated runtime (provider-extension-only models are unsupported).
-- Long results truncate at 24,000 chars inline; full text is saved at `output_path`.
+- Results include a compact `stats` object (`elapsed_ms`, `turns`, `tool_calls`, plus `usage`, `context_tokens`, and `session_turns` when available) so the main agent can spot session context growth and decide when to start fresh. Long text truncates at 24,000 chars inline; full text is saved at `output_path`.
 - Antigravity registers the server as `pi-for-antigravity_pi` with eager loading and host background execution. In headless `agy`, allow tools explicitly via `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`.
 - Scope limits: no bundled `pi`/SDK, no credential/account management, no workflow/retry loops, and no remote/WSL bridge.
 
@@ -109,7 +124,7 @@ Per role, `provider`, `model`, and `thinking` are optional: omit them (as `confi
 Other coding agents (Claude Code, Cursor, Codex, etc.) can connect via stdio MCP or use the bundled Agent Skill as a zero-MCP CLI fallback:
 
 - **Agent Skill (CLI fallback)**: install [skills/pi-delegation/SKILL.md](skills/pi-delegation/SKILL.md) (for example `npx skills add shenjiecode/pi-for-antigravity`)—uses MCP tools when present and falls back to the CLI subcommands below when MCP is not configured.
-- **Direct CLI**: `npx -y pi-for-antigravity execute --cwd /abs/path` (optional `--session-id <uuid>`) or `review --cwd /abs/path` (optional `--base-ref HEAD`). Pass `--prompt "..."` or pipe the prompt via stdin; outputs structured JSON on `stdout` and live progress on `stderr` (`--quiet` suppresses progress).
+- **Direct CLI**: `npx -y pi-for-antigravity execute --cwd /abs/path` (optional `--session-id <uuid>`, `--read-only`) or `review --cwd /abs/path` (optional `--base-ref HEAD`). Pass `--prompt "..."` or pipe the prompt via stdin; outputs structured JSON on `stdout` and live progress on `stderr` (`--quiet` suppresses progress).
 - **Standalone stdio MCP**: launch `npx -y pi-for-antigravity --config /abs/path/config.json`.
 
 ## Development
