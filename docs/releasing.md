@@ -13,9 +13,7 @@ git commit -am "chore: release v0.3.0"
 
 Open a PR to `main` and merge once CI passes. Never move a published tag or overwrite published assets.
 
-## Two-stage release pipeline
-
-### Stage 1 — Candidate draft (`push` tag `v*`)
+## Automated release (`push` tag `v*`)
 
 ```bash
 git checkout main && git pull
@@ -25,17 +23,16 @@ git tag v0.3.0 && git push origin v0.3.0
 [.github/workflows/release.yml](../.github/workflows/release.yml) runs automatically:
 1. Checks tag/version agreement (`scripts/check-version.mjs`) and `origin/main` ancestry.
 2. Runs [test.yml](../.github/workflows/test.yml) on Linux and Windows (Node 22.19.0 & 24), including `pi 1.5.2` CLI startup, plugin ZIP packaging, and `npm pack --dry-run`.
-3. Downloads the tested Ubuntu/Node 24 `pi-for-antigravity-<ver>.zip` + `.sha256`, verifies checksum, and creates a **Draft** GitHub Release (marked prerelease when tag contains `-`).
+3. Publishes `pi-for-antigravity` to npm via **OIDC Trusted Publishing** (`--provenance --access public`; `latest` for stable tags, `next` for prereleases).
+4. Downloads the tested Ubuntu/Node 24 `pi-for-antigravity-<ver>.zip` + `.sha256`, verifies checksum, and publishes the GitHub Release (marked prerelease when tag contains `-`).
 
-### Stage 2 — Publish to GitHub & npm (`release: [published]`)
+## One-time npm Trusted Publishing setup
 
-1. Download the Draft ZIP and verify local installation (`node install.cjs` / `agy plugin validate --strict`).
-2. Edit release notes and click **Publish release** on GitHub.
-3. [.github/workflows/publish-npm.yml](../.github/workflows/publish-npm.yml) triggers automatically, runs checks/tests on that tag, and publishes `pi-for-antigravity` to npm (`latest` for stable tags, `next` for prereleases) with `--provenance --access public`.
+After the initial package exists on npmjs.org, open `https://www.npmjs.com/package/pi-for-antigravity/access` → **Trusted Publisher** → **GitHub Actions**:
 
-## One-time npm publish setup
+- **Organization or user**: `shenjiecode`
+- **Repository**: `pi-for-antigravity`
+- **Workflow filename**: `release.yml`
+- **Environment**: *(leave blank)*
 
-1. Make the GitHub repository public (MIT).
-2. For the very first publish of `pi-for-antigravity`, either:
-   - Run `npm publish --access public` once locally after `npm login`, then configure **Trusted Publisher (GitHub Actions OIDC)** on npmjs.org for `shenjiecode/pi-for-antigravity` (`publish-npm.yml`); **or**
-   - Temporarily set an `NPM_TOKEN` granular access token in GitHub Actions secrets, then switch to OIDC Trusted Publishing and delete the secret.
+No `NPM_TOKEN` secret is required in GitHub Actions.
