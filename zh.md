@@ -53,10 +53,12 @@ node ./install.cjs
 
 插件模式下，配置与状态存放在宿主提供的 `PLUGIN_DATA` 目录：
 
-- `${PLUGIN_DATA}/config.json`：首次启动 MCP 时从 `config.example.json` 初始化，按你本机 `pi` 可用的模型修改即可。
+- `${PLUGIN_DATA}/config.json`：首次启动 MCP 时从 `config.example.json` 自动创建，开箱即用，直接使用你本机 `pi` 的默认模型。
 - `${PLUGIN_DATA}/state/`：会话元数据与运行输出（`runs/` 不会自动清理，可按需删除旧目录）。
 
 实际配置路径可在 MCP 初始化信息、启动 stderr 或工具返回的 `config_path` 字段查看。
+
+每个角色的 `provider`、`model`、`thinking` 均为可选：省略（如 `config.example.json` 所示）即直接使用本机 `pi` 默认模型。下面的 JSON 是显式按角色覆盖的示例：
 
 ```json
 {
@@ -79,7 +81,7 @@ node ./install.cjs
 ```
 
 - `pi.command`：命令名、原生可执行文件或 `.js`/`.mjs`/`.cjs` 入口；`pi.agentDir` 可选覆盖 `PI_CODING_AGENT_DIR`。
-- `roles.<name>`：`provider`、`model`、`thinking` 及可选 `prompt`。设 `"reviewer": { "enabled": false }` 并重连 MCP 可隐藏 `review`。
+- `roles.<name>`：`provider`、`model`、`thinking`、`prompt` 均为可选的按角色覆盖。设 `"reviewer": { "enabled": false }` 并重连 MCP 可隐藏 `review`。
 - 新调用自动重载配置；续接执行器沿用原会话配置。
 - 配置优先级：`--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → 独立默认路径（Linux/macOS 为 `~/.config/pi-for-antigravity/config.json`，Windows 为 `%APPDATA%\pi-for-antigravity\config.json`，支持 XDG 环境变量）。相对路径相对于配置文件目录解析。
 - **Windows `pi` 查找**：依次查找 `PATH`、`%USERPROFILE%\.pi\agent\bin`、`%APPDATA%\npm` 和 Node 目录；托管 `pi-launcher.js` 与 npm `pi.cmd` 会直接通过 Node 启动 JS 入口，不经 `cmd.exe`。

@@ -16,8 +16,10 @@ const reviewerPrompt = "You are an independent read-only code reviewer. Read the
 export function piArgs(session: Session, directory: string): string[] {
   const args = [
     "--print", "--mode", "text", "--no-extensions", "--no-mcp", "--session-dir", directory, "--session-id", session.id,
-    "--provider", session.config.provider, "--model", session.config.model, "--thinking", session.config.thinking,
   ];
+  if (session.config.provider) args.push("--provider", session.config.provider);
+  if (session.config.model) args.push("--model", session.config.model);
+  if (session.config.thinking) args.push("--thinking", session.config.thinking);
   if (session.role === "reviewer") {
     args.push("--no-skills", "--no-prompt-templates", "--no-themes", "--no-approve", "--tools", "read,grep,find,ls");
   } else {
@@ -79,11 +81,13 @@ export class Runner {
       const failed = processResult.code !== 0 || !!processResult.error || !!abnormal || !fresh || !text.trim();
       const status = processResult.cancelled ? "cancelled" : failed ? "failed" : "completed";
       const outputLimit = 24000;
+      const provider = summary.provider || session.config.provider;
+      const model = summary.model || session.config.model;
       return {
         status, role, session_id: session.id, config_path: this.configPath,
-        provider: summary.provider || session.config.provider,
-        model: summary.model || session.config.model,
-        thinking_requested: session.config.thinking,
+        ...(provider ? { provider } : {}),
+        ...(model ? { model } : {}),
+        ...(session.config.thinking ? { thinking_requested: session.config.thinking } : {}),
         ...(summary.thinking ? { thinking_effective: summary.thinking } : {}),
         result: text.slice(0, outputLimit),
         ...(text.length > outputLimit ? { truncated: true, note: "Result shortened for context. Read output_path for the complete answer." } : {}),
@@ -91,6 +95,7 @@ export class Runner {
         ...(status !== "completed" ? {
           error: processResult.error || fresh?.errorMessage || (abnormal ? "pi stopped with " + fresh?.stopReason : (!fresh || !text.trim()) && processResult.code === 0 ? "pi returned no new final assistant answer" : "pi exited with code " + processResult.code + (processResult.signal ? " (" + processResult.signal + ")" : "")),
           diagnostics: (await readFile(stderr, "utf8")).slice(-3000),
+          ...(status === "failed" ? { hint: "Check pi/model settings in " + this.configPath } : {}),
         } : {}),
       };
     } finally { this.busy.delete(session.id); }

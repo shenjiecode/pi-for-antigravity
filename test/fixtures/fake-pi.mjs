@@ -6,7 +6,10 @@ import { spawn } from "node:child_process";
 
 const args = process.argv.slice(2);
 if (args.includes("--version")) { console.log("1.5.2-fake"); process.exit(0); }
-const value = key => args[args.indexOf(key) + 1];
+const value = key => { const at = args.indexOf(key); return at >= 0 ? args[at + 1] : undefined; };
+const provider = value("--provider") ?? "default-provider";
+const model = value("--model") ?? "default-model";
+const thinking = value("--thinking") ?? "default";
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
 const task = JSON.parse(input.split("\n")[0]);
@@ -18,8 +21,8 @@ let previous = "";
 try { previous = await readFile(file, "utf8"); } catch {}
 const entry = value => appendFile(file, JSON.stringify(value) + "\n");
 if (!previous) await entry({ type: "session", version: 3, id, cwd: process.cwd() });
-await entry({ type: "model_change", provider: value("--provider"), modelId: value("--model") });
-await entry({ type: "thinking_level_change", thinkingLevel: value("--thinking") === "medium" ? "high" : value("--thinking") });
+await entry({ type: "model_change", provider, modelId: model });
+await entry({ type: "thinking_level_change", thinkingLevel: thinking === "medium" ? "high" : thinking });
 await entry({ type: "message", id: randomUUID(), message: { role: "user", content: input } });
 if (task.mode === "hang") {
   const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { detached: true, stdio: "ignore", windowsHide: true });
@@ -49,6 +52,6 @@ let text = task.mode === "long" ? "x".repeat(50000) : JSON.stringify({
 });
 if (task.mode === "fail") { console.error("intentional failure"); text = "partial answer"; }
 const stopReason = task.mode === "fail" ? "error" : task.mode === "length" ? "length" : "stop";
-await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider: value("--provider"), model: value("--model"), content: [{ type: "thinking", thinking: "DO_NOT_LEAK_THINKING" }, { type: "text", text }], stopReason } });
+await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, content: [{ type: "thinking", thinking: "DO_NOT_LEAK_THINKING" }, { type: "text", text }], stopReason } });
 process.stdout.write(text + "\n");
 process.exitCode = task.mode === "fail" ? 1 : 0;

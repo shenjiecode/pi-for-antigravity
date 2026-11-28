@@ -53,10 +53,12 @@ Restart Antigravity App and check **Customizations → Installed**. Update by re
 
 In plugin mode, configuration and state live in the host-provided `PLUGIN_DATA` directory:
 
-- `${PLUGIN_DATA}/config.json` — initialized from `config.example.json` on first MCP start (edit to pick models configured in your `pi`).
+- `${PLUGIN_DATA}/config.json` — auto-created on first MCP start from `config.example.json`; it works out of the box with your local `pi` default model.
 - `${PLUGIN_DATA}/state/` — session metadata and per-run logs (`runs/` grows over time; prune old run folders as needed).
 
 Find the active config path in MCP initialization instructions, startup stderr, or the `config_path` tool result field.
+
+Per role, `provider`, `model`, and `thinking` are optional: omit them (as `config.example.json` does) to run with your local `pi` default model. The snippet below is an explicit per-role override example:
 
 ```json
 {
@@ -79,7 +81,7 @@ Find the active config path in MCP initialization instructions, startup stderr, 
 ```
 
 - `pi.command`: command name, native executable, or `.js`/`.mjs`/`.cjs` entry. `pi.agentDir` optionally overrides `PI_CODING_AGENT_DIR`.
-- `roles.<name>`: `provider`, `model`, `thinking`, and optional `prompt`. Set `"reviewer": { "enabled": false }` and reconnect MCP to hide `review`.
+- `roles.<name>`: all of `provider`, `model`, `thinking`, and `prompt` are optional per-role overrides. Set `"reviewer": { "enabled": false }` and reconnect MCP to hide `review`.
 - New calls reload config; resumed executor sessions keep their saved settings.
 - Config precedence: `--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone default (`~/.config/pi-for-antigravity/config.json` on Linux/macOS; `%APPDATA%\pi-for-antigravity\config.json` on Windows; XDG overrides supported). Relative paths resolve from the config file's directory.
 - **Windows `pi` lookup**: checks `PATH`, `%USERPROFILE%\.pi\agent\bin`, `%APPDATA%\npm`, and Node's directory. Managed `pi-launcher.js` and npm `pi.cmd` shims launch their JS entry directly under Node without `cmd.exe`.

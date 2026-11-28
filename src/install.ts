@@ -56,7 +56,8 @@ export async function installPlugin(source: string, target = pluginDirectory(), 
 }
 export async function reportInstallation(result: { target: string; config?: string }): Promise<void> {
   console.log("Installed: " + result.target);
-  console.log("Config: " + (result.config || "PLUGIN_DATA/config.json (created on first MCP start)"));
+  console.log("Config: " + (result.config || "PLUGIN_DATA/config.json (auto-created on first MCP start; uses your default pi model unless overridden)"));
+  if (!result.config) console.log("Tip: edit config.json to customize per-role provider/model/thinking, or pass --config /abs/path/config.json.");
   let command = "pi";
   if (result.config) command = (await loadConfig(result.config)).pi.command;
   try {

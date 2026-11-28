@@ -4,16 +4,10 @@
   },
   "roles": {
     "executor": {
-      "provider": "zai-coding-cn",
-      "model": "glm-5.3-flash",
-      "thinking": "high",
       "prompt": "Complete the delegated task and report changes, exact verification commands/results, and any remaining blockers concisely."
     },
     "reviewer": {
       "enabled": true,
-      "provider": "zai-coding-cn",
-      "model": "glm-5.4",
-      "thinking": "high",
       "prompt": "Review the changes against the stated intent. Separate Blockers from Nits with file/line evidence, and note any unverified areas."
     }
   }

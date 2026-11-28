@@ -109,6 +109,40 @@ test("failure, truncation and empty output are not reported as success", async t
   assert.equal(long.truncated, true);
   assert.equal((await readFile(long.output_path, "utf8")).length, 50000);
 });
+test("failed execution returns a hint pointing at the config path", async t => {
+  const { cwd, runner, path } = await setup(t);
+  const result = await runner.run("executor", { cwd, prompt: task("fail") });
+  assert.equal(result.status, "failed");
+  assert.equal(result.config_path, path);
+  assert.equal(result.hint, "Check pi/model settings in " + path);
+});
+test("config omitting provider/model/thinking runs on the local pi default", async t => {
+  const { dir, cwd, config } = await setup(t);
+  const path = join(dir, "minimal-config.json");
+  config.stateDir = join(dir, "state-default");
+  config.roles = { executor: { prompt: "executor" }, reviewer: {} };
+  await writeFile(path, JSON.stringify(config));
+  assert.equal((await loadConfig(path)).roles.reviewer.enabled, true);
+  const runner = new Runner(path);
+  t.after(() => runner.close());
+  const result = await runner.run("executor", { cwd, prompt: task("echo") });
+  assert.equal(result.status, "completed");
+  assert.ok(!("hint" in result));
+  const args = JSON.parse(result.result).args;
+  for (const flag of ["--provider", "--model", "--thinking"]) assert.ok(!args.includes(flag), flag);
+  assert.equal(result.provider, "default-provider");
+  assert.equal(result.model, "default-model");
+  assert.equal(result.thinking_effective, "default");
+  assert.ok(!("thinking_requested" in result));
+  await runner.close();
+});
+test("config rejects provider without model", async t => {
+  const { dir, config } = await setup(t);
+  const path = join(dir, "provider-only.json");
+  config.roles.executor = { provider: "fake" };
+  await writeFile(path, JSON.stringify(config));
+  await assert.rejects(loadConfig(path), /provider requires model/);
+});
 test("failed resume never returns the previous successful answer", async t => {
   const { cwd, runner } = await setup(t);
   const first = await runner.run("executor", { cwd, prompt: task("echo") });
@@ -123,7 +157,9 @@ test("cancellation cleans up a detached tool child", async t => {
   const pids = JSON.parse(await waitFor(join(cwd, "pids.json")));
   await delay(80);
   controller.abort();
-  assert.equal((await pending).status, "cancelled");
+  const cancelled = await pending;
+  assert.equal(cancelled.status, "cancelled");
+  assert.ok(!("hint" in cancelled));
   assert.equal(alive(pids.parent), false);
   assert.equal(alive(pids.child), false);
 });

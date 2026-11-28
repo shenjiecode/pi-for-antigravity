@@ -12,7 +12,7 @@ Antigravity / stdio MCP client
 ```
 
 - **Local CLI boundary**: launches the user's installed `pi` CLI as a subprocess per call (`shell: false`, prompt via `stdin`). No embedded `pi` SDK, HTTP daemon, or credential store.
-- **Minimal surface**: two tools (`execute`, `review`), one `always_on` delegation rule (`rules/pi-delegation.md`), and minimal role config (`provider`, `model`, `thinking`, optional `prompt`).
+- **Minimal surface**: two tools (`execute`, `review`), one `always_on` delegation rule (`rules/pi-delegation.md`), and minimal optional per-role config (`provider`, `model`, `thinking`, `prompt`; omitting them uses the local `pi` default).
 - **Main agent stays in charge**: no mandatory review, retry/repair loop, task queue, worktree isolation, or acceptance gate.
 
 ## 2. Tool contracts
@@ -29,7 +29,7 @@ Antigravity / stdio MCP client
 - Server prepares `review.md` via fixed read-only Git commands (`status`, `ls-files --others`, `diff --stat`, `diff`) scoped consistently to the repository root; handles non-Git and unborn repos explicitly and rejects invalid explicit `base_ref`.
 
 ### Outputs & failure detection
-- Returns `status`, `role`, `session_id`, `config_path`, `provider`, `model`, `thinking_requested`, optional `thinking_effective`, inline `result` (max 24,000 chars), `output_path`, `stderr_path`, and `session_path`.
+- Returns `status`, `role`, `session_id`, `config_path`, inline `result` (max 24,000 chars), `output_path`, `stderr_path`, optional `provider`/`model`/`thinking_requested`/`thinking_effective`/`session_path`, and a config `hint` on failure.
 - Compares the final assistant message ID in the session `.jsonl` before and after execution so a failed resume never returns a stale prior answer. Non-zero exit, abnormal `stopReason`, or empty output marks `status: "failed"`.
 
 ## 3. Process lifecycle & platform launch

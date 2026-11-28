@@ -7,12 +7,14 @@ import { z } from "zod";
 const appName = "pi-for-antigravity";
 
 export const thinkingSchema = z.enum(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
-const roleSchema = z.object({
-  provider: z.string().trim().min(1),
-  model: z.string().trim().min(1),
-  thinking: thinkingSchema,
+const roleFields = z.object({
+  provider: z.string().trim().min(1).optional(),
+  model: z.string().trim().min(1).optional(),
+  thinking: thinkingSchema.optional(),
   prompt: z.string().default(""),
 });
+const providerRequiresModel = { path: ["model"], message: "provider requires model (pi --provider requires --model)" };
+const roleSchema = roleFields.refine(v => !v.provider || !!v.model, providerRequiresModel);
 export const configSchema = z.object({
   pi: z.object({ command: z.string().min(1).default("pi"), agentDir: z.string().min(1).optional() }).default({ command: "pi" }),
   stateDir: z.string().min(1).optional(),
@@ -20,7 +22,7 @@ export const configSchema = z.object({
     executor: roleSchema,
     reviewer: z.union([
       z.object({ enabled: z.literal(false) }),
-      roleSchema.extend({ enabled: z.literal(true).default(true) }),
+      roleFields.extend({ enabled: z.literal(true).default(true) }).refine(v => !v.provider || !!v.model, providerRequiresModel),
     ]).default({ enabled: false }),
   }),
 });
