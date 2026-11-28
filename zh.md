@@ -1,14 +1,14 @@
-# Pi for Antigravity
-
-<img src="assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
-
-[![npm version](https://img.shields.io/npm/v/pi-for-antigravity)](https://www.npmjs.com/package/pi-for-antigravity)
-[![Tests](https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg)](https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
-[English](README.md) · [简体中文](zh.md)
-
-非官方 Antigravity App / CLI 插件与本地 stdio MCP，将 Antigravity 连接到你**本机已有的 `pi` CLI**。
+<div align="center">
+  <img src="assets/logo.png" alt="Pi for Antigravity logo" width="112" height="112">
+  <h1>Pi for Antigravity</h1>
+  <p>非官方 Antigravity App / CLI 插件与本地 stdio MCP，将 Antigravity 连接到你本机已有的 <code>pi</code> CLI。</p>
+  <p>
+    <a href="https://www.npmjs.com/package/pi-for-antigravity"><img src="https://img.shields.io/npm/v/pi-for-antigravity" alt="npm version"></a>
+    <a href="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml"><img src="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  </p>
+  <p><a href="README.md">English</a> · <a href="zh.md">简体中文</a></p>
+</div>
 
 把多轮代码搜索、批量文件修改和测试调试循环卸载到更快/更便宜的本地 `pi` 模型上——用少量等待时间换取主模型更清爽的上下文与额度节省。
 

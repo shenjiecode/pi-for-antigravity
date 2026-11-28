@@ -1,14 +1,14 @@
-# Pi for Antigravity
-
-<img src="assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
-
-[![npm version](https://img.shields.io/npm/v/pi-for-antigravity)](https://www.npmjs.com/package/pi-for-antigravity)
-[![Tests](https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg)](https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
-[English](README.md) · [简体中文](zh.md)
-
-Unofficial Antigravity App / CLI plugin and local stdio MCP bridging Antigravity to your **existing local `pi` CLI**.
+<div align="center">
+  <img src="assets/logo.png" alt="Pi for Antigravity logo" width="112" height="112">
+  <h1>Pi for Antigravity</h1>
+  <p>Unofficial Antigravity App / CLI plugin and local stdio MCP bridging Antigravity to your existing local <code>pi</code> CLI.</p>
+  <p>
+    <a href="https://www.npmjs.com/package/pi-for-antigravity"><img src="https://img.shields.io/npm/v/pi-for-antigravity" alt="npm version"></a>
+    <a href="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml"><img src="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  </p>
+  <p><a href="README.md">English</a> · <a href="zh.md">简体中文</a></p>
+</div>
 
 Offload multi-turn repo scans, multi-file edits, and test loops to faster or cheaper local `pi` models—trading a little latency to keep your main Antigravity model's context clean and save quota.
 
