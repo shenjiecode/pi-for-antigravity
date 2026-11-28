@@ -2,9 +2,15 @@
 
 <img src="assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
 
+[![npm version](https://img.shields.io/npm/v/pi-for-antigravity)](https://www.npmjs.com/package/pi-for-antigravity)
+[![Tests](https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg)](https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 [English](README.md) · [简体中文](zh.md)
 
 Unofficial Antigravity App / CLI plugin and local stdio MCP bridging Antigravity to your **existing local `pi` CLI**.
+
+Offload multi-turn repo scans, multi-file edits, and test loops to faster or cheaper local `pi` models—trading a little latency to keep your main Antigravity model's context clean and save quota.
 
 - **`execute`** — delegate broad codebase search, multi-file edits/refactors, tests, and log analysis to `pi`.
 - **`review`** — optional, fresh, read-only code review of working-tree changes against a Git baseline (default `HEAD`) plus untracked files.
@@ -23,21 +29,21 @@ Antigravity → local stdio MCP → local pi CLI → your configured model provi
 
 ## Install
 
-### Option 1: Official Antigravity CLI (`agy`)
+### Option 1: npm one-liner (Recommended — Antigravity App & CLI)
+
+```bash
+npx -y pi-for-antigravity install
+```
+
+Installs a self-contained copy (`server.cjs`) pinned to your local Node executable into `~/.gemini/config/plugins/pi-for-antigravity/` (Windows: `%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`) for fast startup and offline use. Supports `--config /abs/path/config.json` and `--target /abs/path/plugin-dir`.
+
+### Option 2: Official Antigravity CLI (`agy`)
 
 ```bash
 agy plugin install https://github.com/shenjiecode/pi-for-antigravity
 ```
 
 Installs directly from GitHub and launches the MCP server via `npx -y pi-for-antigravity@<version>`.
-
-### Option 2: npm one-liner (Antigravity App & CLI, pinned Node)
-
-```bash
-npx pi-for-antigravity install
-```
-
-Installs a self-contained copy (`server.cjs`) pinned to your local Node executable into `~/.gemini/config/plugins/pi-for-antigravity/` (Windows: `%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`). Supports `--config /abs/path/config.json` and `--target /abs/path/plugin-dir`.
 
 ### Option 3: GitHub Release ZIP (offline / no npm)
 
@@ -58,7 +64,7 @@ In plugin mode, configuration and state live in the host-provided `PLUGIN_DATA` 
 
 Find the active config path in MCP initialization instructions, startup stderr, or the `config_path` tool result field.
 
-Per role, `provider`, `model`, and `thinking` are optional: omit them (as `config.example.json` does) to run with your local `pi` default model. The snippet below is an explicit per-role override example:
+Per role, `provider`, `model`, and `thinking` are optional: omit them (as `config.example.json` does) to run with your local `pi` default model. Setting `provider` also requires `model`. The snippet below is an explicit per-role override example:
 
 ```json
 {
@@ -81,7 +87,7 @@ Per role, `provider`, `model`, and `thinking` are optional: omit them (as `confi
 ```
 
 - `pi.command`: command name, native executable, or `.js`/`.mjs`/`.cjs` entry. `pi.agentDir` optionally overrides `PI_CODING_AGENT_DIR`.
-- `roles.<name>`: all of `provider`, `model`, `thinking`, and `prompt` are optional per-role overrides. Set `"reviewer": { "enabled": false }` and reconnect MCP to hide `review`.
+- `roles.<name>`: optional `provider`, `model`, `thinking` (`off` | `minimal` | `low` | `medium` | `high` | `xhigh` | `max`), and `prompt`. Set `"reviewer": { "enabled": false }` and reconnect MCP to hide `review`.
 - New calls reload config; resumed executor sessions keep their saved settings.
 - Config precedence: `--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone default (`~/.config/pi-for-antigravity/config.json` on Linux/macOS; `%APPDATA%\pi-for-antigravity\config.json` on Windows; XDG overrides supported). Relative paths resolve from the config file's directory.
 - **Windows `pi` lookup**: checks `PATH`, `%USERPROFILE%\.pi\agent\bin`, `%APPDATA%\npm`, and Node's directory. Managed `pi-launcher.js` and npm `pi.cmd` shims launch their JS entry directly under Node without `cmd.exe`.

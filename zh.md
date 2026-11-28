@@ -2,9 +2,15 @@
 
 <img src="assets/logo.png" alt="Pi for Antigravity logo" width="128" height="128">
 
+[![npm version](https://img.shields.io/npm/v/pi-for-antigravity)](https://www.npmjs.com/package/pi-for-antigravity)
+[![Tests](https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg)](https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 [English](README.md) · [简体中文](zh.md)
 
 非官方 Antigravity App / CLI 插件与本地 stdio MCP，将 Antigravity 连接到你**本机已有的 `pi` CLI**。
+
+把多轮代码搜索、批量文件修改和测试调试循环卸载到更快/更便宜的本地 `pi` 模型上——用少量等待时间换取主模型更清爽的上下文与额度节省。
 
 - **`execute`**：把大范围代码搜索、多文件修改/重构、运行测试和日志分析委派给 `pi`。
 - **`review`**：可选的全新只读审查，基于 Git 基线（默认 `HEAD`）检查当前工作区改动及未跟踪文件。
@@ -23,21 +29,21 @@ Antigravity → 本地 stdio MCP → 本机 pi CLI → 你配置的模型服务
 
 ## 安装
 
-### 方式 1：Antigravity CLI 官方安装（`agy`）
+### 方式 1：npm 一键安装（推荐 — Antigravity App 与 CLI 通用）
+
+```bash
+npx -y pi-for-antigravity install
+```
+
+将独立打包副本（`server.cjs`）安装到 `~/.gemini/config/plugins/pi-for-antigravity/`（Windows：`%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`）并固定当前 Node 路径，启动极快且装完可离线使用。支持 `--config /abs/path/config.json` 与 `--target /abs/path/plugin-dir`。
+
+### 方式 2：Antigravity CLI 官方安装（`agy`）
 
 ```bash
 agy plugin install https://github.com/shenjiecode/pi-for-antigravity
 ```
 
 直接从 GitHub 安装，并通过 `npx -y pi-for-antigravity@<version>` 启动 MCP 服务。
-
-### 方式 2：npm 一键安装（Antigravity App 与 CLI，固定本机 Node）
-
-```bash
-npx pi-for-antigravity install
-```
-
-将独立打包副本（`server.cjs`）安装到 `~/.gemini/config/plugins/pi-for-antigravity/`（Windows：`%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`）并固定当前 Node 路径。支持 `--config /abs/path/config.json` 与 `--target /abs/path/plugin-dir`。
 
 ### 方式 3：GitHub Release ZIP（离线 / 无需 npm）
 
@@ -58,7 +64,7 @@ node ./install.cjs
 
 实际配置路径可在 MCP 初始化信息、启动 stderr 或工具返回的 `config_path` 字段查看。
 
-每个角色的 `provider`、`model`、`thinking` 均为可选：省略（如 `config.example.json` 所示）即直接使用本机 `pi` 默认模型。下面的 JSON 是显式按角色覆盖的示例：
+每个角色的 `provider`、`model`、`thinking` 均为可选：省略（如 `config.example.json` 所示）即直接使用本机 `pi` 默认模型；若指定 `provider` 则必须同时指定 `model`。下面的 JSON 是显式按角色覆盖的示例：
 
 ```json
 {
@@ -81,7 +87,7 @@ node ./install.cjs
 ```
 
 - `pi.command`：命令名、原生可执行文件或 `.js`/`.mjs`/`.cjs` 入口；`pi.agentDir` 可选覆盖 `PI_CODING_AGENT_DIR`。
-- `roles.<name>`：`provider`、`model`、`thinking`、`prompt` 均为可选的按角色覆盖。设 `"reviewer": { "enabled": false }` 并重连 MCP 可隐藏 `review`。
+- `roles.<name>`：可选 `provider`、`model`、`thinking`（`off` | `minimal` | `low` | `medium` | `high` | `xhigh` | `max`）与 `prompt`。设 `"reviewer": { "enabled": false }` 并重连 MCP 可隐藏 `review`。
 - 新调用自动重载配置；续接执行器沿用原会话配置。
 - 配置优先级：`--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → 独立默认路径（Linux/macOS 为 `~/.config/pi-for-antigravity/config.json`，Windows 为 `%APPDATA%\pi-for-antigravity\config.json`，支持 XDG 环境变量）。相对路径相对于配置文件目录解析。
 - **Windows `pi` 查找**：依次查找 `PATH`、`%USERPROFILE%\.pi\agent\bin`、`%APPDATA%\npm` 和 Node 目录；托管 `pi-launcher.js` 与 npm `pi.cmd` 会直接通过 Node 启动 JS 入口，不经 `cmd.exe`。
