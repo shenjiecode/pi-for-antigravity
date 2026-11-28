@@ -146,7 +146,7 @@ test("standalone mode auto-bootstraps default config on a fresh machine", async 
 test("fallback Agent Skill has valid frontmatter and is excluded from bundled Antigravity plugin", async () => {
   const skillPath = join(root, "skills/pi-delegation/SKILL.md");
   const skill = await readFile(skillPath, "utf8");
-  assert.match(skill, /^---\nname: pi-delegation\ndescription:/);
+  assert.match(skill, /^---\r?\nname: pi-delegation\r?\ndescription:/);
   assert.match(skill, /pi-for-antigravity execute/);
   assert.match(skill, /pi-for-antigravity review/);
   assert.match(skill, /--session-id/);
