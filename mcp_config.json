@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "pi-for-antigravity@0.2.0"
+        "pi-for-antigravity@0.2.1"
       ],
       "tools": {
         "execute": {
