@@ -42,10 +42,10 @@ Antigravity / stdio MCP client
 ## 4. Distribution & storage
 
 - **Config precedence**: `--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone platform config (`~/.config/pi-for-antigravity/` or `%APPDATA%\pi-for-antigravity\`).
-- **Plugin bootstrap & retention**: when `PLUGIN_DATA` is set and default config is missing, initializes `${PLUGIN_DATA}/config.json` from `config.example.json` atomically without overwriting existing files. Omitting `stateDir` inside `${PLUGIN_DATA}/config.json` defaults to `${PLUGIN_DATA}/state`. Old runs (>7d or >50) and inactive sessions (>30d or >100) are pruned automatically after runs finish, excluding active runs/sessions.
+- **Bootstrap & retention**: when using the default config path (`${PLUGIN_DATA}/config.json` in plugin mode, or the platform standalone config path otherwise) and the file is missing, initializes it from `config.example.json` atomically without overwriting existing files (`stateDir: "./state"` in plugin mode; platform standalone state dir otherwise). Old runs (>7d or >50) and inactive sessions (>30d or >100) are pruned automatically after runs finish, excluding active runs/sessions.
 - **Distribution channels**:
-  - **Repository root** (`plugin.json`, `mcp_config.json`, `rules/`, `assets/`): directly installable via `agy plugin install https://github.com/shenjiecode/pi-for-antigravity` (runs `npx -y pi-for-antigravity@<version>`).
-  - **npm package (`pi-for-antigravity`)**: exposes `npx pi-for-antigravity` (stdio MCP) and `npx pi-for-antigravity install` (installs the bundled `build/antigravity` copy with pinned `process.execPath`).
+  - **Repository root** (`plugin.json`, `mcp_config.json`, `rules/`, `assets/`, `skills/`): directly installable via `agy plugin install https://github.com/shenjiecode/pi-for-antigravity` (runs `npx -y pi-for-antigravity@<version>`) or as an Agent Skill via `skills/pi-delegation/SKILL.md`.
+  - **npm package (`pi-for-antigravity`)**: exposes `npx pi-for-antigravity` (stdio MCP), `npx pi-for-antigravity install` (installs the bundled `build/antigravity` copy with pinned `process.execPath`, intentionally omitting `skills/` to avoid duplicating `rules/pi-delegation.md`), and `npx pi-for-antigravity execute|review` (thin CLI fallback reusing `Runner` with JSON stdout and stderr progress).
   - **Release ZIP (`pi-for-antigravity-<version>.zip`)**: portable self-contained bundle (`server.cjs` + `install.cjs` + licenses) for offline / zero-npm installation.
 
 ## References

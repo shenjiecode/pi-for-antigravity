@@ -104,9 +104,15 @@ Per role, `provider`, `model`, and `thinking` are optional: omit them (as `confi
 - Antigravity registers the server as `pi-for-antigravity_pi` with eager loading and host background execution. In headless `agy`, allow tools explicitly via `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`.
 - Scope limits: no bundled `pi`/SDK, no credential/account management, no workflow/retry loops, and no remote/WSL bridge.
 
-## Standalone MCP & development
+## Standalone MCP, CLI fallback & Agent Skill
 
-Other stdio MCP clients can launch `npx -y pi-for-antigravity --config /abs/path/config.json` directly.
+Other coding agents (Claude Code, Cursor, Codex, etc.) can connect via stdio MCP or use the bundled Agent Skill as a zero-MCP CLI fallback:
+
+- **Agent Skill (CLI fallback)**: install [skills/pi-delegation/SKILL.md](skills/pi-delegation/SKILL.md) (for example `npx skills add shenjiecode/pi-for-antigravity`)—uses MCP tools when present and falls back to the CLI subcommands below when MCP is not configured.
+- **Direct CLI**: `npx -y pi-for-antigravity execute --cwd /abs/path` (optional `--session-id <uuid>`) or `review --cwd /abs/path` (optional `--base-ref HEAD`). Pass `--prompt "..."` or pipe the prompt via stdin; outputs structured JSON on `stdout` and live progress on `stderr` (`--quiet` suppresses progress).
+- **Standalone stdio MCP**: launch `npx -y pi-for-antigravity --config /abs/path/config.json`.
+
+## Development
 
 ```bash
 npm ci

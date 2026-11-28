@@ -82,12 +82,12 @@ async function findExampleConfig(): Promise<string | undefined> {
 
 export async function prepareConfig(explicit?: string): Promise<string> {
   const path = explicit ? expandPath(explicit) : defaultConfigPath();
-  if (explicit || process.env.PI_FOR_ANTIGRAVITY_CONFIG || !process.env.PLUGIN_DATA) return path;
+  if (explicit || process.env.PI_FOR_ANTIGRAVITY_CONFIG) return path;
   if (await exists(path)) return path;
   const examplePath = await findExampleConfig();
-  if (!examplePath) throw new Error("Cannot find config.example.json to initialize plugin config at " + path);
+  if (!examplePath) throw new Error("Cannot find config.example.json to initialize config at " + path);
   const example = configSchema.parse(JSON.parse(await readFile(examplePath, "utf8")));
-  const value = { ...example, stateDir: "./state" };
+  const value = process.env.PLUGIN_DATA ? { ...example, stateDir: "./state" } : example;
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = join(dirname(path), ".config-" + randomUUID() + ".tmp");
   try {

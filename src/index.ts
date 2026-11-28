@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { prepareConfig } from "./config.js";
+import { runCliTask } from "./cli.js";
 import { installPlugin, reportInstallation } from "./install.js";
 import { createServer } from "./server.js";
 import { VERSION } from "./version.js";
@@ -25,8 +26,17 @@ async function runInstall(argv: string[]) {
 }
 
 async function main() {
-  if (process.argv[2] === "install") {
+  const command = process.argv[2];
+  if (command === "install") {
     await runInstall(process.argv.slice(3));
+    return;
+  }
+  if (command === "execute") {
+    await runCliTask("executor", process.argv.slice(3));
+    return;
+  }
+  if (command === "review") {
+    await runCliTask("reviewer", process.argv.slice(3));
     return;
   }
   const { values } = parseArgs({
@@ -34,7 +44,15 @@ async function main() {
     strict: true, allowPositionals: false,
   });
   if (values.help) {
-    console.log("pi-for-antigravity [--config /path/config.json]\npi-for-antigravity install [--target /path/to/plugin] [--config /path/config.json]\n\nLocal stdio MCP: execute + optional read-only review.\nConfig precedence: --config, PI_FOR_ANTIGRAVITY_CONFIG, PLUGIN_DATA/config.json, platform user config.");
+    console.log([
+      "pi-for-antigravity [--config /path/config.json]",
+      "pi-for-antigravity install [--target /path/to/plugin] [--config /path/config.json]",
+      "pi-for-antigravity execute [--cwd /path] [--prompt \"...\"] [--session-id <uuid>] [--config /path/config.json] [--quiet]",
+      "pi-for-antigravity review [--cwd /path] [--prompt \"...\"] [--base-ref HEAD] [--config /path/config.json] [--quiet]",
+      "",
+      "Local stdio MCP & CLI fallback: execute + optional read-only review.",
+      "Config precedence: --config, PI_FOR_ANTIGRAVITY_CONFIG, PLUGIN_DATA/config.json, platform user config.",
+    ].join("\n"));
     return;
   }
   if (values.version) { console.log(VERSION); return; }

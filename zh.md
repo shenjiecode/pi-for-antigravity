@@ -104,9 +104,15 @@ node ./install.cjs
 - Antigravity 命名空间为 `pi-for-antigravity_pi`，启用 eager 加载与宿主后台运行。headless `agy` 需显式放行权限，例如 `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`。
 - 边界：不捆绑 `pi`/SDK，不管理模型凭据或账号，不含自动返修/审批循环，不做远程或 WSL 桥接。
 
-## 独立 MCP 与开发
+## 独立 MCP、CLI 降级与 Agent Skill
 
-其他 stdio MCP 客户端可直接启动 `npx -y pi-for-antigravity --config /abs/path/config.json`。
+其他编码 Agent（Claude Code、Cursor、Codex 等）可直接接入 stdio MCP，或安装仓库附带的 Agent Skill 作为免配 MCP 的 CLI 降级方案：
+
+- **Agent Skill（CLI 降级）**：安装 [skills/pi-delegation/SKILL.md](skills/pi-delegation/SKILL.md)（例如 `npx skills add shenjiecode/pi-for-antigravity`）——若当前环境已有 MCP 工具则优先调用 MCP，未配置 MCP 时自动降级到下面的 CLI 子命令。
+- **直接 CLI 调用**：`npx -y pi-for-antigravity execute --cwd /abs/path`（可选 `--session-id <uuid>`）或 `review --cwd /abs/path`（可选 `--base-ref HEAD`）。支持 `--prompt "..."` 或通过 stdin 传入 prompt；`stdout` 输出结构化 JSON，`stderr` 输出实时进度（加 `--quiet` 可关闭进度）。
+- **独立 stdio MCP**：直接启动 `npx -y pi-for-antigravity --config /abs/path/config.json`。
+
+## 开发
 
 ```bash
 npm ci
