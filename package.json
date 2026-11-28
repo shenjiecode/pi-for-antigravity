@@ -1,27 +1,57 @@
 {
-  "name": "pi-agents-mcp",
+  "name": "pi-for-antigravity",
   "version": "0.2.0",
-  "private": true,
-  "description": "Local stdio MCP for configurable pi execution and read-only review agents.",
+  "description": "Local stdio MCP and Antigravity plugin for delegating execution and optional read-only review to your local pi CLI.",
+  "license": "MIT",
+  "author": "Jay Shen <https://github.com/shenjiecode>",
+  "homepage": "https://github.com/shenjiecode/pi-for-antigravity#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shenjiecode/pi-for-antigravity.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shenjiecode/pi-for-antigravity/issues"
+  },
+  "keywords": [
+    "antigravity",
+    "pi",
+    "mcp",
+    "stdio",
+    "code-review",
+    "coding-agent"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
-    "pi-agents-mcp": "dist/index.js"
+    "pi-for-antigravity": "dist/index.js"
   },
+  "files": [
+    "dist/",
+    "build/antigravity/",
+    "config.example.json",
+    "LICENSE",
+    "README.md",
+    "zh.md"
+  ],
   "engines": {
     "node": ">=22.19.0"
   },
   "scripts": {
     "build": "tsc",
-    "check": "tsc --noEmit",
+    "check": "npm run check:version && tsc --noEmit",
+    "check:version": "node scripts/check-version.mjs",
+    "version": "node scripts/sync-version.mjs",
+    "prepack": "npm run check && npm run build && npm run build:plugin",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:live": "npm run build && node scripts/smoke.mjs",
     "build:plugin": "node scripts/build-plugin.mjs",
-    "validate:agy": "npm run build:plugin && agy plugin validate --strict build/antigravity",
+    "validate:agy": "npm run build:plugin && agy plugin validate --strict . && agy plugin validate --strict build/antigravity",
     "install:agy": "npm run build && node scripts/install-agy.mjs",
     "install:app": "npm run build && node scripts/install-app.mjs",
     "package:plugin": "node scripts/package-plugin.mjs"
   },
-  "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "4.6.7"

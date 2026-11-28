@@ -19,7 +19,7 @@ export async function restoreSession(root: string, id: string, cwd: string): Pro
   let session: Session;
   try { session = JSON.parse(await readFile(join(root, id, "session.json"), "utf8")) as Session; }
   catch { throw new Error("Unknown session_id: " + id); }
-  if (session.id !== id || session.role !== "executor") throw new Error("Only executor sessions can be resumed");
+  if (session.role !== "executor") throw new Error("Only executor sessions can be resumed");
   if (session.cwd !== cwd) throw new Error("Session belongs to a different cwd: " + session.cwd);
   return session;
 }
@@ -37,7 +37,8 @@ export async function readPiSummary(directory: string): Promise<PiSummary> {
   let pending = "";
   function consume(line: string) {
     if (!line.trim()) return;
-    const entry = JSON.parse(line);
+    let entry;
+    try { entry = JSON.parse(line); } catch { return; }
     if (entry.type === "model_change") { summary.provider = entry.provider; summary.model = entry.modelId; }
     if (entry.type === "thinking_level_change") summary.thinking = entry.thinkingLevel;
     if (entry.type === "message" && entry.message?.role === "assistant") {
@@ -57,10 +58,6 @@ export async function readPiSummary(directory: string): Promise<PiSummary> {
     let index;
     while ((index = pending.indexOf("\n")) >= 0) { consume(pending.slice(0, index)); pending = pending.slice(index + 1); }
   }
-  if (pending.trim()) {
-    // Abrupt termination can leave a partial final record. Complete records
-    // are still useful, but no content from an earlier run becomes a result.
-    try { consume(pending); } catch { /* Partial final line. */ }
-  }
+  if (pending.trim()) consume(pending);
   return summary;
 }

@@ -21,7 +21,7 @@ const example = {
 };
 let bundle, bundleParent;
 before(async () => {
-  bundleParent = await realpath(await mkdtemp(join(tmpdir(), "pi-agents-bundle-tests-")));
+  bundleParent = await realpath(await mkdtemp(join(tmpdir(), "pi-for-antigravity-bundle-tests-")));
   bundle = await buildPlugin(join(bundleParent, "bundle"));
 });
 after(() => rm(bundleParent, { recursive: true, force: true }));
@@ -37,7 +37,7 @@ async function fixture(t) {
   await mkdir(plugin);
   await writeFile(join(plugin, "config.example.json"), JSON.stringify(example));
   environment(t, {
-    PI_AGENTS_CONFIG: undefined, PLUGIN_DATA: data, PLUGIN_ROOT: plugin,
+    PI_FOR_ANTIGRAVITY_CONFIG: undefined, PLUGIN_DATA: data, PLUGIN_ROOT: plugin,
     XDG_CONFIG_HOME: join(dir, "xdg-config"), XDG_STATE_HOME: join(dir, "xdg-state"),
     APPDATA: join(dir, "roaming"), LOCALAPPDATA: join(dir, "local"),
   });
@@ -58,10 +58,9 @@ async function npmShim(dir, local = false) {
 }
 test("standalone paths follow Windows AppData or explicit XDG overrides", () => {
   const p = standalonePaths("win32", { APPDATA: "C:\\Users\\Test User\\Roaming", LOCALAPPDATA: "C:\\Users\\Test User\\Local" }, "C:\\Users\\Test User");
-  assert.equal(p.config, "C:\\Users\\Test User\\Roaming\\pi-agents-mcp\\config.json");
-  assert.equal(p.state, "C:\\Users\\Test User\\Local\\pi-agents-mcp");
-  assert.equal(p.legacy.config, "C:\\Users\\Test User\\.config\\pi-agents-mcp\\config.json");
-  assert.equal(standalonePaths("linux", { XDG_CONFIG_HOME: "/custom" }, "/home/test").config, "/custom/pi-agents-mcp/config.json");
+  assert.equal(p.config, "C:\\Users\\Test User\\Roaming\\pi-for-antigravity\\config.json");
+  assert.equal(p.state, "C:\\Users\\Test User\\Local\\pi-for-antigravity");
+  assert.equal(standalonePaths("linux", { XDG_CONFIG_HOME: "/custom" }, "/home/test").config, "/custom/pi-for-antigravity/config.json");
 });
 test("plugin bootstrap uses host data and keeps code directory unchanged", async t => {
   const { data, plugin } = await fixture(t);
@@ -70,34 +69,22 @@ test("plugin bootstrap uses host data and keeps code directory unchanged", async
   assert.equal((await loadConfig(path)).stateDir, join(data, "state"));
   assert.deepEqual(await readdir(plugin), ["config.example.json"]);
 });
+test("plugin config omitting stateDir still defaults to PLUGIN_DATA/state", async t => {
+  const { data } = await fixture(t);
+  await mkdir(data, { recursive: true });
+  const path = join(data, "config.json");
+  await writeFile(path, JSON.stringify(example));
+  assert.equal((await loadConfig(path)).stateDir, join(data, "state"));
+});
 test("explicit config and env override plugin data without creating files", async t => {
   const { dir, data } = await fixture(t);
   const explicit = join(dir, "explicit.json"), env = join(dir, "env.json");
-  process.env.PI_AGENTS_CONFIG = env;
+  process.env.PI_FOR_ANTIGRAVITY_CONFIG = env;
   assert.equal(defaultConfigPath(), env);
   assert.equal(await prepareConfig(explicit), explicit);
   assert.equal(await prepareConfig(), env);
   await assert.rejects(access(data));
   await assert.rejects(loadConfig(explicit), /Cannot read config/);
-});
-test("migration preserves old config bytes, relative paths and original session storage", async t => {
-  const { dir, data } = await fixture(t);
-  const old = standalonePaths().config;
-  await mkdir(dirname(old), { recursive: true });
-  const value = { ...example, pi: { command: "./bin/pi.cmd", agentDir: "./agent" } };
-  const original = JSON.stringify(value, null, 2);
-  await writeFile(old, original);
-  const oldState = standalonePaths().legacy.state;
-  await mkdir(join(oldState, "sessions"), { recursive: true });
-  await writeFile(join(oldState, "sessions", "retained.txt"), "old session");
-  const migrated = await loadConfig(await prepareConfig());
-  assert.equal(migrated.stateDir, oldState);
-  assert.equal(migrated.pi.command, join(dirname(old), "bin", "pi.cmd"));
-  assert.equal(migrated.pi.agentDir, join(dirname(old), "agent"));
-  assert.equal(await readFile(old, "utf8"), original);
-  assert.equal(await readFile(join(oldState, "sessions", "retained.txt"), "utf8"), "old session");
-  assert.equal(await prepareConfig(), join(data, "config.json"));
-  assert.ok(dir);
 });
 test("existing plugin config is never overwritten, even when invalid", async t => {
   const { data } = await fixture(t);
@@ -107,13 +94,6 @@ test("existing plugin config is never overwritten, even when invalid", async t =
   assert.equal(await prepareConfig(), path);
   await assert.rejects(loadConfig(path));
   assert.equal(await readFile(path, "utf8"), "broken but user-owned");
-});
-test("invalid legacy config fails visibly instead of choosing new models", async t => {
-  await fixture(t);
-  const old = standalonePaths().config;
-  await mkdir(dirname(old), { recursive: true });
-  await writeFile(old, "{broken");
-  await assert.rejects(prepareConfig());
 });
 test("concurrent plugin startups publish one complete config without leftovers", async t => {
   const { data } = await fixture(t);
@@ -202,22 +182,7 @@ test("custom config selection survives plugin updates", async t => {
   const args = JSON.parse(await readFile(join(target, "mcp_config.json"), "utf8")).mcpServers.pi.args;
   assert.deepEqual(args.slice(-2), ["--config", config]);
 });
-test("v0.1 default config pin is removed on update but original file remains", async t => {
-  const { dir } = await fixture(t);
-  const old = standalonePaths().config;
-  await mkdir(dirname(old), { recursive: true });
-  await writeFile(old, JSON.stringify(example));
-  const target = join(dir, "installed");
-  await installPlugin(bundle, target, { config: old });
-  const manifest = JSON.parse(await readFile(join(target, "plugin.json"), "utf8"));
-  manifest.version = "0.1.0";
-  await writeFile(join(target, "plugin.json"), JSON.stringify(manifest));
-  await installPlugin(bundle, target);
-  const args = JSON.parse(await readFile(join(target, "mcp_config.json"), "utf8")).mcpServers.pi.args;
-  assert.equal(args.includes("--config"), false);
-  await access(old);
-});
-test("an explicit v0.2 standalone-default config selection survives updates", async t => {
+test("explicit standalone-default config selection survives updates", async t => {
   const { dir } = await fixture(t);
   const config = standalonePaths().config;
   await mkdir(dirname(config), { recursive: true });
@@ -246,18 +211,39 @@ test("bundled App installer works without agy or npm on PATH", async t => {
   assert.match(result.stdout, /Installed:/);
   await access(join(target, "server.cjs"));
 });
+test("CLI install subcommand installs bundled plugin with pinned Node", async t => {
+  const { dir } = await fixture(t);
+  await buildPlugin();
+  const target = join(dir, "cli-installed");
+  const result = spawnSync(process.execPath, [join(root, "dist/index.js"), "install", "--target", target], {
+    encoding: "utf8", windowsHide: true,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Installed:/);
+  const mcp = JSON.parse(await readFile(join(target, "mcp_config.json"), "utf8"));
+  assert.equal(mcp.mcpServers.pi.command, process.execPath);
+  await access(join(target, "server.cjs"));
+});
 test("portable ZIP has checksums and no machine-local config paths", async t => {
   const { dir } = await fixture(t);
   const zip = await packagePlugin(bundle, join(dir, "plugin.zip"));
   const bytes = await readFile(zip), files = unzipSync(bytes);
   const decoder = new TextDecoder();
-  assert.ok(files["pi-agents-mcp/install.cjs"]);
-  assert.ok(files["pi-agents-mcp/server.cjs"]);
-  assert.ok(files["pi-agents-mcp/config.example.json"]);
-  assert.equal(decoder.decode(files["pi-agents-mcp/LICENSE"]), await readFile(join(root, "LICENSE"), "utf8"));
-  assert.equal(JSON.parse(decoder.decode(files["pi-agents-mcp/plugin.json"])).license, "MIT");
-  assert.equal(files["pi-agents-mcp/config.json"], undefined);
-  const mcp = JSON.parse(decoder.decode(files["pi-agents-mcp/mcp_config.json"]));
+  assert.deepEqual(Object.keys(files).sort(), [
+    "LICENSE", "README.md", "THIRD_PARTY_NOTICES.txt", "assets/logo.png",
+    "config.example.json", "install.cjs", "mcp_config.json", "plugin.json",
+    "rules/pi-delegation.md", "server.cjs", "zh.md",
+  ].map(name => "pi-for-antigravity/" + name).sort());
+  const notices = decoder.decode(files["pi-for-antigravity/THIRD_PARTY_NOTICES.txt"]);
+  assert.match(notices, /@modelcontextprotocol\/sdk/);
+  assert.match(notices, /zod/);
+  assert.ok(files["pi-for-antigravity/install.cjs"]);
+  assert.ok(files["pi-for-antigravity/server.cjs"]);
+  assert.ok(files["pi-for-antigravity/config.example.json"]);
+  assert.equal(decoder.decode(files["pi-for-antigravity/LICENSE"]), await readFile(join(root, "LICENSE"), "utf8"));
+  assert.equal(JSON.parse(decoder.decode(files["pi-for-antigravity/plugin.json"])).license, "MIT");
+  assert.equal(files["pi-for-antigravity/config.json"], undefined);
+  const mcp = JSON.parse(decoder.decode(files["pi-for-antigravity/mcp_config.json"]));
   assert.equal(mcp.mcpServers.pi.command, "node");
   assert.deepEqual(mcp.mcpServers.pi.args, ["$" + "{PLUGIN_ROOT}/server.cjs"]);
   assert.match(await readFile(zip + ".sha256", "utf8"), new RegExp("^" + createHash("sha256").update(bytes).digest("hex")));
@@ -280,6 +266,6 @@ test("plugin stdio bootstraps in host data and executes through an npm shim", as
   const answer = JSON.parse(response.structuredContent.result);
   assert.ok(answer.args.includes("--no-extensions"));
   assert.ok(answer.args.includes("--no-mcp"));
-  assert.match(stderr, /Config:/);
+  assert.match(stderr, /Initialized config:/);
   await client.close();
 });

@@ -13,7 +13,7 @@ function run(command, args) {
 }
 async function main() {
   const { values } = parseArgs({ options: { config: { type: "string" } }, strict: true });
-  const temporary = await mkdtemp(join(tmpdir(), "pi-agents-agy-"));
+  const temporary = await mkdtemp(join(tmpdir(), "pi-for-antigravity-agy-"));
   try {
     const { target, config } = await installPlugin(await buildPlugin(), join(temporary, "plugin"), {
       config: values.config, previous: pluginDirectory(),
@@ -21,9 +21,8 @@ async function main() {
     run("agy", ["plugin", "validate", "--strict", target]);
     run("agy", ["plugin", "install", target]);
     run("agy", ["plugin", "list"]);
-    console.log("\nInstalled MCP + delegation rule. Start a new agy conversation.");
-    console.log("Config: " + (config || "host-provided PLUGIN_DATA/config.json (created/imported on first MCP start)"));
-    console.log("No main model, native agent, permissions, or global rules were replaced.");
+    console.log("\nInstalled. Start a new agy conversation.");
+    console.log("Config: " + (config || "PLUGIN_DATA/config.json (created on first MCP start)"));
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

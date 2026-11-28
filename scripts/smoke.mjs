@@ -11,7 +11,7 @@ import { defaultConfigPath, expandPath } from "../dist/config.js";
 
 const { values } = parseArgs({ options: { config: { type: "string" }, entry: { type: "string" } } });
 const config = values.config ? expandPath(values.config) : defaultConfigPath();
-const cwd = await mkdtemp(join(tmpdir(), "pi-agents-live-"));
+const cwd = await mkdtemp(join(tmpdir(), "pi-for-antigravity-live-"));
 function git(...args) { const r = spawnSync("git", args, { cwd, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); }
 git("init", "-q"); git("config", "user.name", "Smoke Test"); git("config", "user.email", "smoke@example.invalid");
 await writeFile(join(cwd, "README.md"), "# Temporary MCP smoke-test fixture\n");
@@ -22,7 +22,7 @@ const transport = new StdioClientTransport({
   stderr: "pipe", env: { ...process.env },
 });
 transport.stderr?.on("data", data => process.stderr.write(data));
-const client = new Client({ name: "pi-agents-live-test", version: "1.0.0" });
+const client = new Client({ name: "pi-for-antigravity-live-test", version: "1.0.0" });
 async function call(name, prompt, extra = {}) {
   const response = await client.callTool({ name, arguments: { cwd, prompt, ...extra } }, undefined, { timeout: 240000 });
   assert.equal(response.isError, false, JSON.stringify(response));

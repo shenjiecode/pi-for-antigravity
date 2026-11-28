@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir, appendFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -24,7 +24,10 @@ await entry({ type: "message", id: randomUUID(), message: { role: "user", conten
 if (task.mode === "hang") {
   const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { detached: true, stdio: "ignore", windowsHide: true });
   process.on("SIGTERM", () => {});
-  await writeFile(join(process.cwd(), "pids.json"), JSON.stringify({ parent: process.pid, child: child.pid }));
+  // Readers use file existence as readiness; publish only complete JSON.
+  const pids = join(process.cwd(), "pids.json");
+  await writeFile(pids + ".tmp", JSON.stringify({ parent: process.pid, child: child.pid }));
+  await rename(pids + ".tmp", pids);
   setInterval(() => {}, 1000);
   await new Promise(() => {});
 }

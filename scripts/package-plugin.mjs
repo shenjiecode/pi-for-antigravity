@@ -16,7 +16,7 @@ export async function packagePlugin(source, output) {
       else throw new Error("Unexpected non-regular file in plugin bundle: " + path);
     }
   }
-  await visit(source, "pi-agents-mcp");
+  await visit(source, "pi-for-antigravity");
   const bytes = zipSync(files, { level: 6 });
   await writeFile(output, bytes);
   const checksum = createHash("sha256").update(bytes).digest("hex");
@@ -25,5 +25,5 @@ export async function packagePlugin(source, output) {
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-  console.log(await packagePlugin(await buildPlugin(), join(root, "build", "pi-agents-mcp-" + pkg.version + ".zip")));
+  console.log(await packagePlugin(await buildPlugin(), join(root, "build", "pi-for-antigravity-" + pkg.version + ".zip")));
 }

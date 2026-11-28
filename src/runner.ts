@@ -2,6 +2,7 @@ import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { loadConfig } from "./config.js";
+import type { RoleConfig } from "./config.js";
 import { Processes } from "./process.js";
 import { resolvePiLaunch } from "./pi-launch.js";
 import { createSession, readPiSummary, restoreSession } from "./sessions.js";
@@ -9,8 +10,8 @@ import type { Role, Session } from "./sessions.js";
 import { prepareReview } from "./review.js";
 
 export interface TaskInput { prompt: string; cwd: string; session_id?: string; base_ref?: string }
-const executorPrompt = "You are a delegated execution agent. Do the requested investigation or implementation with the available tools. Run appropriate checks when useful. Return a concise account of changes, checks actually performed, and unresolved issues. If blocked, explain what is needed rather than waiting for interactive input. Do not add a mandatory review or retry workflow.";
-const reviewerPrompt = "You are an independent read-only reviewer. Read the supplied review materials and relevant source, callers, and tests. You have only read, grep, find, and ls. Do not try to edit files, execute commands, or launch another agent. Distinguish evidence-backed Blockers from Nits; report uncertainty and missing validation. Report a root cause once, separate observed test results from static predictions, and do not infer whether someone previously ran tests from the current code. Findings are advice for the caller, not an automatic approval gate.";
+const executorPrompt = "You are a delegated execution agent. Complete the requested investigation or implementation using the available tools and run relevant checks when appropriate. Report changes made, exact commands run with observed results, and any remaining issues or blockers rather than waiting for interactive input.";
+const reviewerPrompt = "You are an independent read-only code reviewer. Read the supplied review materials along with relevant source, callers, and tests. You only have read, grep, find, and ls—do not attempt edits or commands. Report evidence-backed findings (distinguishing Blockers from Nits), root causes, and any unverified areas.";
 
 export function piArgs(session: Session, directory: string): string[] {
   const args = [
@@ -22,8 +23,8 @@ export function piArgs(session: Session, directory: string): string[] {
   } else {
     args.push("--approve", "--tools", "*");
   }
-  args.push("--append-system-prompt",
-    (session.role === "executor" ? executorPrompt : reviewerPrompt) + "\n\n" + session.config.prompt);
+  const systemPrompt = [session.role === "executor" ? executorPrompt : reviewerPrompt, session.config.prompt.trim()].filter(Boolean).join("\n\n");
+  args.push("--append-system-prompt", systemPrompt);
   return args;
 }
 export class Runner {
@@ -37,14 +38,18 @@ export class Runner {
     if (!isAbsolute(input.cwd)) throw new Error("cwd must be an absolute path");
     const cwd = await realpath(input.cwd);
     if (!(await stat(cwd)).isDirectory()) throw new Error("cwd must be a directory");
-    const roleConfig = config.roles[role];
-    if ("enabled" in roleConfig && !roleConfig.enabled) throw new Error("Reviewer is disabled in config");
-    if (!("provider" in roleConfig)) throw new Error("Role is not configured");
+    let roleConfig: RoleConfig;
+    if (role === "reviewer") {
+      if (!config.roles.reviewer.enabled) throw new Error("Reviewer is disabled in config");
+      roleConfig = config.roles.reviewer;
+    } else {
+      roleConfig = config.roles.executor;
+    }
     const root = join(config.stateDir, "sessions");
     const session = role === "executor" && input.session_id
       ? await restoreSession(root, input.session_id, cwd)
       : await createSession(root, role, cwd, config, roleConfig);
-    if (this.busy.has(session.id)) throw new Error("This session is already running. Use a new session for parallel work.");
+    if (this.busy.has(session.id)) throw new Error("This session is already running. Omit session_id for parallel work.");
     this.busy.add(session.id);
     try {
       const directory = join(root, session.id);
@@ -60,7 +65,6 @@ export class Runner {
         prompt += "\n\nRead-only review materials (read these first): " + JSON.stringify(material);
       }
       const env: NodeJS.ProcessEnv = { ...process.env, PI_AGENTS_ROLE: role };
-      // Do not inherit the calling pi conversation's identity.
       for (const key of ["PI_SESSION_FILE", "PI_SESSION_ID", "PI_MODEL", "PI_PROVIDER", "PI_REASONING_LEVEL"]) delete env[key];
       if (session.pi.agentDir) env.PI_CODING_AGENT_DIR = session.pi.agentDir;
       const invocation = await resolvePiLaunch(session.pi.command, env);
