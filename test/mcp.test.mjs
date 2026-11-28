@@ -83,6 +83,33 @@ test("closing MCP stdio cleans up an active run", async t => {
   await pending;
   await waitDead(pids.parent); await waitDead(pids.child);
 });
+test("streams MCP progress notifications without replaying prior resumed steps", async t => {
+  const { client, cwd } = await setup(t);
+  const firstEvents = [];
+  const first = await client.callTool(input(cwd, "steps"), undefined, { onprogress: event => firstEvents.push(event) });
+  assert.equal(first.isError, false);
+  const messages = firstEvents.map(event => event.message);
+  assert.ok(firstEvents.every((event, index) => event.progress === index + 1 && event.total === undefined));
+  assert.match(messages[0], /^Started executor \(fake\/worker, thinking: low\)$/);
+  assert.ok(messages.includes("read src/app.ts:10"));
+  assert.ok(messages.includes("edit src/app.ts"));
+  assert.ok(messages.includes("bash: npm test"));
+  assert.ok(messages.some(msg => msg.startsWith("Tool error (bash): 1 test failed AssertionError")));
+  assert.match(messages.at(-1), /^Finished: completed \(3 tool calls, /);
+  assert.equal(messages.some(msg => msg.includes("DO_NOT_LEAK_THINKING")), false);
+
+  const resumedEvents = [];
+  const resumed = await client.callTool(
+    { name: "execute", arguments: { cwd, prompt: JSON.stringify({ mode: "echo" }), session_id: first.structuredContent.session_id } },
+    undefined,
+    { onprogress: event => resumedEvents.push(event) },
+  );
+  assert.equal(resumed.isError, false);
+  const resumedMessages = resumedEvents.map(event => event.message);
+  assert.match(resumedMessages[0], /^Started executor \(resumed, fake\/worker, thinking: low\)$/);
+  assert.equal(resumedMessages.includes("read src/app.ts:10"), false);
+  assert.match(resumedMessages.at(-1), /^Finished: completed \(0 tool calls, /);
+});
 test("standalone plugin bundle runs without its source checkout", async t => {
   const output = await buildPlugin();
   const plugin = JSON.parse(await readFile(join(output, "plugin.json"), "utf8"));

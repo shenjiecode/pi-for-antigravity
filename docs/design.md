@@ -30,6 +30,7 @@ Antigravity / stdio MCP client
 
 ### Outputs & failure detection
 - Returns `status`, `role`, `session_id`, `config_path`, inline `result` (max 24,000 chars), `output_path`, `stderr_path`, optional `provider`/`model`/`thinking_requested`/`thinking_effective`/`session_path`, and a config `hint` on failure.
+- When an MCP client supplies `_meta.progressToken`, streams concise `notifications/progress` updates (start, model, tool calls, tool errors, finish) by tailing newly appended lines of the active `pi` session `.jsonl` without altering `pi --mode text` output or leaking thinking text.
 - Compares the final assistant message ID in the session `.jsonl` before and after execution so a failed resume never returns a stale prior answer. Non-zero exit, abnormal `stopReason`, or empty output marks `status: "failed"`.
 
 ## 3. Process lifecycle & platform launch

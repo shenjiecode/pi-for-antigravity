@@ -13,11 +13,33 @@ export async function createServer(configPath: string) {
   });
   const prompt = z.string().min(1).describe("Goal, relevant constraints, expected outcome, and verification or review focus.");
   const cwd = z.string().min(1).describe("Absolute path of the target project.");
-  const invoke = async (role: "executor" | "reviewer", input: TaskInput, signal: AbortSignal) => {
+  const invoke = async (
+    role: "executor" | "reviewer",
+    input: TaskInput,
+    extra: {
+      signal: AbortSignal;
+      _meta?: { progressToken?: string | number };
+      sendNotification: (notification: { method: "notifications/progress"; params: { progressToken: string | number; progress: number; message: string } }) => Promise<void>;
+    },
+  ) => {
+    const progressToken = extra._meta?.progressToken;
+    let step = 0;
+    let progressChain = Promise.resolve();
+    const onProgress = progressToken !== undefined
+      ? (message: string) => {
+          if (extra.signal.aborted) return;
+          const progress = ++step;
+          progressChain = progressChain
+            .then(() => extra.sendNotification({ method: "notifications/progress", params: { progressToken, progress, message } }))
+            .catch(() => {});
+        }
+      : undefined;
     try {
-      const result = await runner.run(role, input, signal);
+      const result = await runner.run(role, input, extra.signal, onProgress);
+      await progressChain;
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result, isError: result.status !== "completed" };
     } catch (error) {
+      await progressChain;
       return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }] };
     }
   };
@@ -26,14 +48,14 @@ export async function createServer(configPath: string) {
     description: "Run a local pi executor with full builtin tools (files, search, shell) for broad codebase search, multi-file edits/refactors, tests, or log analysis. Concurrent calls share cwd; runs without extensions or nested MCP. Pass session_id to continue an earlier session.",
     inputSchema: { prompt, cwd, session_id: z.string().uuid().optional().describe("Earlier executor session_id to resume; omit to start fresh.") },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-  }, (args, extra) => invoke("executor", args, extra.signal));
+  }, (args, extra) => invoke("executor", args, extra));
   if (config.roles.reviewer.enabled) {
     server.registerTool("review", {
       title: "Optional independent pi review",
       description: "Run a fresh, read-only pi reviewer (read, grep, find, ls only) on current working-tree changes against base_ref (default HEAD) plus untracked files. Include original intent, focus areas, and scope if unrelated edits exist.",
       inputSchema: { prompt, cwd, base_ref: z.string().min(1).optional().describe("Git commit/ref baseline (default HEAD). Compares current working tree and lists untracked files.") },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    }, (args, extra) => invoke("reviewer", args, extra.signal));
+    }, (args, extra) => invoke("reviewer", args, extra));
   }
   return { server, runner };
 }

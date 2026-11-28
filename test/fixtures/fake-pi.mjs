@@ -44,6 +44,15 @@ if (task.mode === "peer") {
   }
 }
 if (task.mode === "delay") await new Promise(resolve => setTimeout(resolve, 500));
+if (task.mode === "steps") {
+  const stepPath = join(process.cwd(), "src/app.ts");
+  await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, content: [{ type: "thinking", thinking: "DO_NOT_LEAK_THINKING" }, { type: "toolCall", id: "c1", name: "read", arguments: { path: stepPath, offset: 10 } }], stopReason: "toolUse" } });
+  await new Promise(resolve => setTimeout(resolve, 60));
+  await entry({ type: "message", id: randomUUID(), message: { role: "toolResult", toolCallId: "c1", toolName: "read", content: [{ type: "text", text: "ok" }], isError: false } });
+  await entry({ type: "message", id: randomUUID(), message: { role: "assistant", provider, model, content: [{ type: "toolCall", id: "c2", name: "edit", arguments: { path: stepPath } }, { type: "toolCall", id: "c3", name: "bash", arguments: { command: "npm test\necho done" } }], stopReason: "toolUse" } });
+  await new Promise(resolve => setTimeout(resolve, 60));
+  await entry({ type: "message", id: randomUUID(), message: { role: "toolResult", toolCallId: "c3", toolName: "bash", content: [{ type: "text", text: "1 test failed\nAssertionError" }], isError: true } });
+}
 if (task.mode === "empty") process.exit(0);
 if (task.mode === "chatter") { console.log("startup log, not an assistant answer"); process.exit(0); }
 let text = task.mode === "long" ? "x".repeat(50000) : JSON.stringify({

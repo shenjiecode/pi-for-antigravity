@@ -8,6 +8,8 @@ import { resolvePiLaunch } from "./pi-launch.js";
 import { createSession, pruneState, readPiSummary, restoreSession } from "./sessions.js";
 import type { Role, Session } from "./sessions.js";
 import { prepareReview } from "./review.js";
+import { SessionProgressTracker } from "./progress.js";
+import type { ProgressSink } from "./progress.js";
 
 export interface TaskInput { prompt: string; cwd: string; session_id?: string; base_ref?: string }
 const executorPrompt = "You are a delegated execution agent. Complete the requested investigation or implementation using the available tools, batching independent read/search calls in parallel when possible, and run relevant checks when appropriate. Report changes made, exact commands run with observed results, and any remaining issues or blockers rather than waiting for interactive input.";
@@ -37,7 +39,7 @@ export class Runner {
   private readonly activeRuns = new Set<string>();
   constructor(readonly configPath: string) {}
   async close() { await this.processes.close(); }
-  async run(role: Role, input: TaskInput, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  async run(role: Role, input: TaskInput, signal?: AbortSignal, onProgress?: ProgressSink): Promise<Record<string, unknown>> {
     signal?.throwIfAborted();
     const config = await loadConfig(this.configPath);
     if (!isAbsolute(input.cwd)) throw new Error("cwd must be an absolute path");
@@ -58,6 +60,11 @@ export class Runner {
     const runId = randomUUID();
     this.busy.add(session.id);
     this.activeRuns.add(runId);
+    const emitProgress = (message: string) => {
+      if (!onProgress) return;
+      try { void Promise.resolve(onProgress(message)).catch(() => {}); } catch {}
+    };
+    let tracker: SessionProgressTracker | undefined;
     try {
       const directory = join(root, session.id);
       const runDirectory = join(config.stateDir, "runs", runId);
@@ -66,8 +73,18 @@ export class Runner {
       const stderr = join(runDirectory, "stderr.log");
       const outputPath = join(runDirectory, "result.txt");
       const before = await readPiSummary(directory);
+      const initialModel = session.config.provider && session.config.model
+        ? `${session.config.provider}/${session.config.model}`
+        : session.config.model || undefined;
+      const startDetails = [
+        ...(role === "executor" && input.session_id ? ["resumed"] : []),
+        ...(initialModel ? [initialModel] : []),
+        ...(session.config.thinking ? [`thinking: ${session.config.thinking}`] : []),
+      ];
+      emitProgress(`Started ${role}${startDetails.length ? ` (${startDetails.join(", ")})` : ""}`);
       let prompt = input.prompt;
       if (role === "reviewer") {
+        emitProgress("Preparing read-only git review materials...");
         const material = await prepareReview(this.processes, cwd, runDirectory, input.base_ref, signal);
         prompt += "\n\nRead-only review materials (read these first): " + JSON.stringify(material);
       }
@@ -75,9 +92,20 @@ export class Runner {
       for (const key of ["PI_SESSION_FILE", "PI_SESSION_ID", "PI_MODEL", "PI_PROVIDER", "PI_REASONING_LEVEL"]) delete env[key];
       if (session.pi.agentDir) env.PI_CODING_AGENT_DIR = session.pi.agentDir;
       const invocation = await resolvePiLaunch(session.pi.command, env);
-      const processResult = await this.processes.run(invocation.command, [...invocation.args, ...piArgs(session, directory)], {
-        cwd, env, input: prompt + "\n", stdout, stderr, signal,
-      });
+      if (onProgress) {
+        tracker = new SessionProgressTracker({ directory, cwd, emit: onProgress, initialModel });
+        await tracker.prepare();
+        tracker.start();
+      }
+      const startedAt = Date.now();
+      let processResult;
+      try {
+        processResult = await this.processes.run(invocation.command, [...invocation.args, ...piArgs(session, directory)], {
+          cwd, env, input: prompt + "\n", stdout, stderr, signal,
+        });
+      } finally {
+        await tracker?.stop();
+      }
       const summary = await readPiSummary(directory).catch(() => ({} as Awaited<ReturnType<typeof readPiSummary>>));
       const fresh = summary.last && summary.last.id !== before.last?.id ? summary.last : undefined;
       const text = fresh?.text ?? await readFile(stdout, "utf8");
@@ -85,6 +113,12 @@ export class Runner {
       const abnormal = fresh?.stopReason && fresh.stopReason !== "stop";
       const failed = processResult.code !== 0 || !!processResult.error || !!abnormal || !fresh || !text.trim();
       const status = processResult.cancelled ? "cancelled" : failed ? "failed" : "completed";
+      if (tracker) {
+        const elapsedMs = Date.now() - startedAt;
+        const elapsed = elapsedMs < 10_000 ? `${(elapsedMs / 1000).toFixed(1)}s` : `${Math.round(elapsedMs / 1000)}s`;
+        const count = tracker.toolCalls;
+        emitProgress(`Finished: ${status} (${count} tool ${count === 1 ? "call" : "calls"}, ${elapsed})`);
+      }
       const outputLimit = 24000;
       const provider = summary.provider || session.config.provider;
       const model = summary.model || session.config.model;
