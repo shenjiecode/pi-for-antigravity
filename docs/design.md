@@ -19,7 +19,7 @@ Antigravity / stdio MCP client
 
 ### `execute`
 - Inputs: `prompt`, absolute `cwd`, optional `session_id`.
-- Runs with full builtin tools and project settings/skills; starts fresh unless `session_id` is supplied.
+- Runs with full builtin tools (disabling extensions, nested MCP, skills, prompt templates, and themes); starts fresh unless `session_id` is supplied.
 - Resumed sessions must match `role === "executor"` and canonical `cwd`, and retain their saved model/runtime settings.
 - Same-session overlap is rejected (`busy` guard). Different sessions may run concurrently and share `cwd`.
 

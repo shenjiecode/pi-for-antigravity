@@ -93,7 +93,7 @@ Per role, `provider`, `model`, and `thinking` are optional: omit them (as `confi
 | `execute` | `prompt`, absolute `cwd`, optional `session_id` | Full builtin tools; concurrent sessions share `cwd` (same session rejects overlap). |
 | `review` | `prompt`, absolute `cwd`, optional `base_ref` | Fresh context; read-only tools (`read,grep,find,ls`); includes diff summary and untracked files. |
 
-- Both roles run `pi --print --no-extensions --no-mcp` (provider-extension-only models are unsupported).
+- Both roles run `pi --print --no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes` for an isolated runtime (provider-extension-only models are unsupported).
 - Long results truncate at 24,000 chars inline; full text is saved at `output_path`.
 - Antigravity registers the server as `pi-for-antigravity_pi` with eager loading and host background execution. In headless `agy`, allow tools explicitly via `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`.
 - Scope limits: no bundled `pi`/SDK, no credential/account management, no workflow/retry loops, and no remote/WSL bridge.

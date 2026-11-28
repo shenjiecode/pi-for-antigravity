@@ -1,6 +1,6 @@
 {
   "name": "pi-for-antigravity",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Local stdio MCP and Antigravity plugin for delegating execution and optional read-only review to your local pi CLI.",
   "license": "MIT",
   "author": "Jay Shen <https://github.com/shenjiecode>",

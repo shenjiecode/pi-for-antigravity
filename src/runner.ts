@@ -15,13 +15,15 @@ const reviewerPrompt = "You are an independent read-only code reviewer. Read the
 
 export function piArgs(session: Session, directory: string): string[] {
   const args = [
-    "--print", "--mode", "text", "--no-extensions", "--no-mcp", "--session-dir", directory, "--session-id", session.id,
+    "--print", "--mode", "text",
+    "--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes",
+    "--session-dir", directory, "--session-id", session.id,
   ];
   if (session.config.provider) args.push("--provider", session.config.provider);
   if (session.config.model) args.push("--model", session.config.model);
   if (session.config.thinking) args.push("--thinking", session.config.thinking);
   if (session.role === "reviewer") {
-    args.push("--no-skills", "--no-prompt-templates", "--no-themes", "--no-approve", "--tools", "read,grep,find,ls");
+    args.push("--no-approve", "--tools", "read,grep,find,ls");
   } else {
     args.push("--approve", "--tools", "*");
   }

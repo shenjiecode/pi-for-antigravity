@@ -54,8 +54,9 @@ test("executor delegates safely through stdin and returns final text only", asyn
   const answer = JSON.parse(result.result);
   assert.equal(answer.cwd, cwd);
   assert.ok(answer.args.includes("--approve"));
-  assert.ok(answer.args.includes("--no-extensions"));
-  assert.ok(answer.args.includes("--no-mcp"));
+  for (const flag of ["--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes"]) {
+    assert.ok(answer.args.includes(flag), flag);
+  }
   assert.equal(answer.args[answer.args.indexOf("--tools") + 1], "*");
   assert.equal(answer.input.trim(), prompt);
   assert.equal(answer.inheritedSession, null);

@@ -93,7 +93,7 @@ node ./install.cjs
 | `execute` | `prompt`、绝对路径 `cwd`、可选 `session_id` | 完整内置工具；不同会话可并行但共享 `cwd`（同一会话禁止并发）。 |
 | `review` | `prompt`、绝对路径 `cwd`、可选 `base_ref` | 全新上下文；仅 `read,grep,find,ls`；附带 diff 摘要与未跟踪文件清单。 |
 
-- 两个角色均以 `pi --print --no-extensions --no-mcp` 启动（不支持依赖 provider 扩展的模型）。
+- 两个角色均以 `pi --print --no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes` 启动，保持干净的运行环境（不支持依赖 provider 扩展的模型）。
 - 长输出内联截断为 24,000 字符，完整内容保存在 `output_path`。
 - Antigravity 命名空间为 `pi-for-antigravity_pi`，启用 eager 加载与宿主后台运行。headless `agy` 需显式放行权限，例如 `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`。
 - 边界：不捆绑 `pi`/SDK，不管理模型凭据或账号，不含自动返修/审批循环，不做远程或 WSL 桥接。
