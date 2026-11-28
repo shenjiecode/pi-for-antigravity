@@ -5,8 +5,21 @@ description: Delegate bulk repo work to pi execute; use pi review optionally for
 
 # Pi delegation
 
-- Keep planning, architecture, coordination, and final judgment yourself. The goal is to offload multi-turn tool loops and bulky file/log context onto the `pi` MCP server's **execute** tool—trading some latency to save main-agent turns and context. Delegate before scanning yourself (or hand off mid-task if a quick local check grows into multi-file tracing, edits, or test loops) whenever a task would take ~3+ tool turns: broad codebase search, reading unfamiliar files, multi-file edits/refactors, test/debug loops, or large log analysis. Keep quick 1–2 turn reads/edits on known files, Browser tasks, and work better suited to other subagents or MCPs local.
-- Pass absolute **cwd**, a clear goal, constraints, and expected verification. For read-only codebase exploration feeding into your design or follow-up edits, **execute** works well—just state "do not modify files."
-- Reuse **session_id** to continue an executor's context; omit it for a fresh task. Independent calls can run in parallel, but they share the same working directory—avoid overlapping edits or concurrent test runs. Note: pi runs locally without extensions or nested MCPs.
-- **review** is optional, fresh, and read-only (compares the working tree against `base_ref`, default `HEAD`, plus untracked files). Judge by risk rather than line count: use it for large change batches or small high-risk changes (e.g., auth/session, concurrency, state/lifecycle, storage/security) with original intent and focus areas (and explicit scope if unrelated edits exist); skip it for low-risk edits. Assess findings yourself rather than running automatic fix/review loops.
-- Ask **execute** to report exact commands run and observed outcomes when checks matter; never claim checks passed without reported or observed evidence. If a pi tool fails to start or is unavailable, report it and fall back instead of retrying blindly.
+Own planning, architecture, key design decisions, and final judgment. Treat `pi` **execute** as a faster, often lighter-weight execution worker—not an autonomous architect.
+
+## When to delegate
+- Offload multi-turn repo work (~3+ tool turns: broad search, unfamiliar files, multi-file edits/refactors, test/debug loops, large logs) to **execute** before scanning yourself, or hand off once a quick check expands.
+- Keep quick 1–2 turn reads/edits on known files, Browser tasks, and work better suited to other subagents or MCPs local.
+
+## How to scope & stay in control
+- For complex refactors or new harnesses, settle boundaries, interfaces, and invariants yourself first (use a read-only **execute** scan stating "do not modify files" if needed).
+- Scope each **execute** call to one cohesive, verifiable milestone—neither one giant dump bundling unrelated goals/an entire subsystem, nor fragmented micro-edits.
+- Between milestones, spot-check key changes before launching the next chunk; reuse `session_id` to continue context, and avoid overlapping edits or concurrent test runs when running parallel calls.
+
+## Review (optional)
+- Use **review** by risk rather than line count: trigger it for large change batches or small high-risk changes (auth/session, concurrency, state/lifecycle, storage/security); skip it for low-risk edits.
+- Assess findings yourself instead of running automatic fix/review loops.
+
+## Evidence & fallback
+- Require **execute** to report exact commands and observed outcomes; never claim checks passed without evidence.
+- If a `pi` tool fails to start or is unavailable, report it and fall back rather than retrying blindly.
