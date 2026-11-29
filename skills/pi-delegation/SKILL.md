@@ -22,7 +22,8 @@ Keep planning, architecture, key design decisions, and final judgment in the mai
 - For complex refactors or new harnesses, settle boundaries, interfaces, and key invariants (e.g., storage, concurrency, failure semantics) yourself first—use `read_only: true` (`--read-only` in CLI) for pure code exploration (ask for key paths, symbols, and boundaries), or default `execute` stating `"do not modify files"` when baseline commands are needed.
 - Scope each `execute` call to **one cohesive, verifiable milestone**—neither one giant dump bundling an entire subsystem nor fragmented micro-edits.
 - Start milestone spot-checks from core contracts and high-risk state/storage code, reading deeper whenever anything looks off.
-- Reuse `session_id` for tight follow-ups on overlapping files; start fresh across distinct phases or when `stats.context_tokens` / `stats.session_turns` grows large. When running parallel calls across interacting modules, state shared contracts explicitly (e.g., exact routes, types, invariants) and avoid overlapping edits or concurrent test runs.
+- Reuse `session_id` for tight follow-ups on overlapping files; start fresh across distinct phases or when `stats.context_tokens` / `stats.session_turns` grows large.
+- Only parallelize independent work (no overlapping edits, concurrent test runs, or reading files another active call is modifying); when parallel calls span interacting modules, state shared contracts explicitly (e.g., exact routes, types, invariants).
 - Require `execute` to report **exact commands run and observed outcomes**; never claim checks passed without evidence.
 
 ## 3. How to Invoke
