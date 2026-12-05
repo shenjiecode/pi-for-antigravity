@@ -1,6 +1,6 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile, readdir, rm, access, realpath } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, readdir, rm, access, realpath, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -155,6 +155,83 @@ test("installer refuses to overwrite an unrelated directory", async t => {
   await writeFile(join(target, "keep.txt"), "keep");
   await assert.rejects(installPlugin(bundle, target), /unrelated directory/);
   assert.equal(await readFile(join(target, "keep.txt"), "utf8"), "keep");
+});
+
+test("installer retries transient EPERM on rename and falls back to copy when Windows locks rename", async t => {
+  const { dir } = await fixture(t);
+  const makeErr = code => Object.assign(new Error(`${code}: operation not permitted`), { code });
+
+  // 1) Transient EPERM on stage -> target rename succeeds on retry
+  const targetRetry = join(dir, "retry-install");
+  let renameAttempts = 0;
+  let sleeps = 0;
+  await installPlugin(bundle, targetRetry, {
+    fsOps: {
+      sleep: async () => { sleeps += 1; },
+      rename: async (from, to) => {
+        if (to === targetRetry && renameAttempts < 2) {
+          renameAttempts += 1;
+          throw makeErr("EPERM");
+        }
+        return rename(from, to);
+      },
+    },
+  });
+  assert.equal(renameAttempts, 2);
+  assert.equal(sleeps, 2);
+  await access(join(targetRetry, "server.mjs"));
+
+  // 2) Persistent EPERM on fresh install stage -> target rename falls back to copy
+  const targetFallback = join(dir, "fallback-install");
+  await installPlugin(bundle, targetFallback, {
+    fsOps: {
+      sleep: async () => {},
+      rename: async (from, to) => {
+        if (to === targetFallback) throw makeErr("EPERM");
+        return rename(from, to);
+      },
+    },
+  });
+  await access(join(targetFallback, "server.mjs"));
+  const fallbackMcp = JSON.parse(await readFile(join(targetFallback, "mcp_config.json"), "utf8"));
+  assert.equal(fallbackMcp.mcpServers.pi.command, process.execPath);
+  assert.deepEqual(fallbackMcp.mcpServers.pi.args, ["$" + "{PLUGIN_ROOT}/server.mjs"]);
+
+  // 3) Persistent EPERM on target -> backup during upgrade copies in place, removes stale server.cjs, preserves --config
+  const configPath = join(dir, "custom.json");
+  await writeFile(configPath, JSON.stringify(example));
+  const targetUpgrade = join(dir, "upgrade-install");
+  await installPlugin(bundle, targetUpgrade, { config: configPath });
+  await writeFile(join(targetUpgrade, "server.cjs"), "// legacy v0.3.x entry\n");
+  await installPlugin(bundle, targetUpgrade, {
+    fsOps: {
+      sleep: async () => {},
+      rename: async () => { throw makeErr("EBUSY"); },
+    },
+  });
+  await access(join(targetUpgrade, "server.mjs"));
+  await assert.rejects(access(join(targetUpgrade, "server.cjs")));
+  const upgradeMcp = JSON.parse(await readFile(join(targetUpgrade, "mcp_config.json"), "utf8"));
+  assert.deepEqual(upgradeMcp.mcpServers.pi.args.slice(-2), ["--config", configPath]);
+
+  // 4) Persistent EPERM on both rename and copy restores backup and reports actionable Antigravity close hint
+  const targetLocked = join(dir, "locked-install");
+  await installPlugin(bundle, targetLocked);
+  await writeFile(join(targetLocked, "sentinel.txt"), "keep-backup");
+  await assert.rejects(
+    installPlugin(bundle, targetLocked, {
+      fsOps: {
+        sleep: async () => {},
+        rename: async (from, to) => {
+          if (to === targetLocked && !String(from).includes(".backup-")) throw makeErr("EPERM");
+          return rename(from, to);
+        },
+        cp: async () => { throw makeErr("EPERM"); },
+      },
+    }),
+    /Close Antigravity App.*pfa install/s,
+  );
+  assert.equal(await readFile(join(targetLocked, "sentinel.txt"), "utf8"), "keep-backup");
 });
 
 test("bundled App installer works without agy or npm on PATH", async t => {
