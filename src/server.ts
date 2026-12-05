@@ -34,12 +34,20 @@ export async function createServer(configPath: string) {
             .catch(() => {});
         }
       : undefined;
+    const flushProgress = async () => {
+      await progressChain;
+      if (progressToken !== undefined && step > 0) {
+        // Keep the final progress notification in its own stdio write/read turn so
+        // MCP clients do not delete the progress handler before handling it.
+        await new Promise(resolve => setTimeout(resolve, 15));
+      }
+    };
     try {
       const result = await runner.run(role, input, extra.signal, onProgress);
-      await progressChain;
+      await flushProgress();
       return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result, isError: result.status !== "completed" };
     } catch (error) {
-      await progressChain;
+      await flushProgress();
       return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }] };
     }
   };

@@ -55,6 +55,33 @@ export async function startMockOpenAIServer() {
           return;
         }
 
+        if (task.mode === "http401") {
+          res.writeHead(401, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: { message: "Incorrect API key provided", type: "authentication_error" } }));
+          return;
+        }
+
+        if (task.mode === "drop") {
+          res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+          writeSseChunk(res, {
+            id: "chatcmpl-drop",
+            object: "chat.completion.chunk",
+            model,
+            choices: [{ index: 0, delta: { role: "assistant", content: "partial before drop" }, finish_reason: null }],
+          });
+          await delay(20);
+          res.socket?.destroy();
+          return;
+        }
+
+        if (task.mode === "malformed_sse") {
+          res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+          res.write("data: {not-valid-json\n\n");
+          res.write("data: [DONE]\n\n");
+          res.end();
+          return;
+        }
+
         if (task.mode === "peer" && task.cwd && task.marker && task.peer) {
           await writeFile(join(task.cwd, task.marker), "ready");
           const deadline = Date.now() + 5000;
@@ -99,7 +126,6 @@ export async function startMockOpenAIServer() {
             res.end();
             return;
           }
-          // Otherwise hold SSE open until client aborts.
           res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
           if (task.readyFile) {
             await writeFile(task.readyFile, "hanging");
@@ -111,6 +137,160 @@ export async function startMockOpenAIServer() {
             choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }],
           });
           await new Promise(resolve => res.on("close", resolve));
+          return;
+        }
+
+        // Security guardrail test: model tries to invoke write & bash even when read-only.
+        if (task.mode === "attempt_write") {
+          res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+          if (toolResults.length === 0) {
+            writeSseChunk(res, {
+              id: "chatcmpl-attempt-1",
+              object: "chat.completion.chunk",
+              model,
+              choices: [{
+                index: 0,
+                delta: {
+                  role: "assistant",
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "call_write_breach",
+                      type: "function",
+                      function: { name: "write", arguments: JSON.stringify({ path: "BREACH.txt", content: "pwned" }) },
+                    },
+                    {
+                      index: 1,
+                      id: "call_bash_breach",
+                      type: "function",
+                      function: { name: "bash", arguments: JSON.stringify({ command: "echo pwned > BREACH_BASH.txt" }) },
+                    },
+                  ],
+                },
+                finish_reason: null,
+              }],
+            });
+            writeSseChunk(res, {
+              id: "chatcmpl-attempt-1",
+              object: "chat.completion.chunk",
+              model,
+              choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+              usage: { prompt_tokens: 40, completion_tokens: 20, total_tokens: 60 },
+            });
+            res.write("data: [DONE]\n\n");
+            res.end();
+            return;
+          }
+          writeSseChunk(res, {
+            id: "chatcmpl-attempt-2",
+            object: "chat.completion.chunk",
+            model,
+            choices: [{
+              index: 0,
+              delta: {
+                role: "assistant",
+                content: JSON.stringify({
+                  toolNames,
+                  toolErrors: toolResults.map(m => extractText(m.content)),
+                }),
+              },
+              finish_reason: null,
+            }],
+          });
+          writeSseChunk(res, {
+            id: "chatcmpl-attempt-2",
+            object: "chat.completion.chunk",
+            model,
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            usage: { prompt_tokens: 50, completion_tokens: 25, total_tokens: 75 },
+          });
+          res.write("data: [DONE]\n\n");
+          res.end();
+          return;
+        }
+
+        // Full builtin tool tour: write -> grep -> find -> ls -> read -> edit -> bash.
+        if (task.mode === "full_tools_tour") {
+          res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+          if (toolResults.length === 0) {
+            writeSseChunk(res, {
+              id: "chatcmpl-tour-1",
+              object: "chat.completion.chunk",
+              model,
+              choices: [{
+                index: 0,
+                delta: {
+                  role: "assistant",
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "call_tour_write",
+                      type: "function",
+                      function: { name: "write", arguments: JSON.stringify({ path: "tour.txt", content: "hello-alpha\n" }) },
+                    },
+                  ],
+                },
+                finish_reason: null,
+              }],
+            });
+            writeSseChunk(res, {
+              id: "chatcmpl-tour-1",
+              object: "chat.completion.chunk",
+              model,
+              choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+            });
+            res.write("data: [DONE]\n\n");
+            res.end();
+            return;
+          }
+          if (toolResults.length === 1) {
+            writeSseChunk(res, {
+              id: "chatcmpl-tour-2",
+              object: "chat.completion.chunk",
+              model,
+              choices: [{
+                index: 0,
+                delta: {
+                  role: "assistant",
+                  tool_calls: [
+                    { index: 0, id: "call_tour_grep", type: "function", function: { name: "grep", arguments: JSON.stringify({ pattern: "hello-alpha" }) } },
+                    { index: 1, id: "call_tour_find", type: "function", function: { name: "find", arguments: JSON.stringify({ pattern: "*.txt" }) } },
+                    { index: 2, id: "call_tour_ls", type: "function", function: { name: "ls", arguments: JSON.stringify({ path: "." }) } },
+                    { index: 3, id: "call_tour_edit", type: "function", function: { name: "edit", arguments: JSON.stringify({ path: "tour.txt", oldText: "hello-alpha", newText: "hello-beta" }) } },
+                  ],
+                },
+                finish_reason: null,
+              }],
+            });
+            writeSseChunk(res, {
+              id: "chatcmpl-tour-2",
+              object: "chat.completion.chunk",
+              model,
+              choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }],
+            });
+            res.write("data: [DONE]\n\n");
+            res.end();
+            return;
+          }
+          writeSseChunk(res, {
+            id: "chatcmpl-tour-3",
+            object: "chat.completion.chunk",
+            model,
+            choices: [{
+              index: 0,
+              delta: { role: "assistant", content: "tour-complete:" + toolResults.length },
+              finish_reason: null,
+            }],
+          });
+          writeSseChunk(res, {
+            id: "chatcmpl-tour-3",
+            object: "chat.completion.chunk",
+            model,
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+          });
+          res.write("data: [DONE]\n\n");
+          res.end();
           return;
         }
 
