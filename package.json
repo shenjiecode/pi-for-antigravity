@@ -1,6 +1,6 @@
 {
   "name": "pi-for-antigravity",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Managed Pi SDK, stdio MCP, and Antigravity plugin (pfa) for delegating execution and optional read-only review.",
   "license": "MIT",
   "author": "Jay Shen <https://github.com/shenjiecode>",
