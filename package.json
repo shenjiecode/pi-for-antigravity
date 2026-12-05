@@ -51,7 +51,7 @@
     "audit:production": "npm audit --omit=dev --audit-level=high",
     "version": "node scripts/sync-version.mjs",
     "prepack": "npm run check:version && npm run typecheck && npm run build && npm run build:plugin",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && npm run build:plugin && node --test test/*.test.mjs",
     "test:live": "npm run build && node scripts/smoke.mjs",
     "build:plugin": "node scripts/build-plugin.mjs",
     "validate:agy": "npm run build:plugin && agy plugin validate --strict . && agy plugin validate --strict build/antigravity",

@@ -247,7 +247,7 @@ test("bundled App installer works without agy or npm on PATH", async t => {
 
 test("CLI install subcommand installs bundled plugin with pinned Node", async t => {
   const { dir } = await fixture(t);
-  await buildPlugin();
+  await access(join(root, "build/antigravity/server.mjs")).catch(() => buildPlugin());
   const target = join(dir, "cli-installed");
   const result = spawnSync(process.execPath, [join(root, "dist/index.js"), "install", "--target", target], {
     encoding: "utf8", windowsHide: true,

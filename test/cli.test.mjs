@@ -259,7 +259,7 @@ test("standalone mode auto-bootstraps default config on a fresh machine", async 
   assert.equal(loaded.agentDir, join(xdgConfig, "pi-for-antigravity", "pi"));
 });
 
-test("fallback Agent Skill documents pfa commands and is excluded from bundled Antigravity plugin", async () => {
+test("fallback Agent Skill documents pfa commands and is excluded from bundled Antigravity plugin", async t => {
   const skillPath = join(root, "skills/pi-delegation/SKILL.md");
   const skill = await readFile(skillPath, "utf8");
   assert.match(skill, /^---\r?\nname: pi-delegation\r?\ndescription:/);
@@ -268,6 +268,8 @@ test("fallback Agent Skill documents pfa commands and is excluded from bundled A
   assert.match(skill, /--session-id/);
   assert.match(skill, /--base-ref/);
 
-  const output = await buildPlugin();
+  const dir = await mkdtemp(join(tmpdir(), "pfa-cli-bundle-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const output = await buildPlugin(join(dir, "bundle"));
   await assert.rejects(access(join(output, "skills")));
 });

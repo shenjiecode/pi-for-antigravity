@@ -196,7 +196,9 @@ test("streams MCP progress notifications in real time without replaying prior re
 });
 
 test("standalone ESM plugin bundle server.mjs runs without its source checkout", async t => {
-  const output = await buildPlugin();
+  const dir = await mkdtemp(join(tmpdir(), "pfa-bundle-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const output = await buildPlugin(join(dir, "bundle"));
   const plugin = JSON.parse(await readFile(join(output, "plugin.json"), "utf8"));
   const mcp = JSON.parse(await readFile(join(output, "mcp_config.json"), "utf8"));
   assert.equal(plugin.name, "pi-for-antigravity");
@@ -206,10 +208,8 @@ test("standalone ESM plugin bundle server.mjs runs without its source checkout",
   assert.match(rule, /trigger: always_on/);
   assert.match(rule, /other subagents|other agents/);
   assert.match(rule, /optional/i);
-  const dir = await mkdtemp(join(tmpdir(), "pfa-bundle-"));
   const standalone = join(dir, "server.mjs");
   await writeFile(standalone, await readFile(join(output, "server.mjs")));
-  t.after(() => rm(dir, { recursive: true, force: true }));
   const { client, cwd } = await setup(t, { bundle: standalone });
   assert.equal((await client.callTool(input(cwd))).isError, false);
 });

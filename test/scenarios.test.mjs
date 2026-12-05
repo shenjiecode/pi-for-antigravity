@@ -318,8 +318,8 @@ test("local configure-once survives plugin install, MCP run, and plugin upgrade 
   const cfgSet = await runPfa(["config", "set", "--executor", "myrelay/dynamic-m2"], { env: baseEnv });
   assert.equal(cfgSet.code, 0, cfgSet.stderr);
 
-  // 2. Build & install plugin v1
-  await buildPlugin();
+  // 2. Ensure bundled plugin exists & install plugin v1
+  await access(join(root, "build/antigravity/server.mjs")).catch(() => buildPlugin());
   const install1 = await runPfa(["install", "--target", pluginTarget], { env: baseEnv });
   assert.equal(install1.code, 0, install1.stderr);
   assert.match(install1.stdout, /Managed Pi auth: ready/);
