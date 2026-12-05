@@ -146,8 +146,9 @@ Configuration is stored in `~/.config/pi-for-antigravity/config.json` (Windows: 
 
 ```bash
 npm ci
-npm run check          # version sync + TypeScript check
-npm test               # offline test suite (real embedded Pi SDK against local mock SSE server)
+npm run check          # version sync, typecheck, architecture, docs, build, bundle, npm pack manifest
+npm test               # offline test suite (real embedded Pi SDK + E2E scenarios against local mock SSE server)
+npm run audit:production # fail on high/critical runtime dependency advisories
 npm run validate:agy   # validate repo root and bundled plugin via agy CLI
 npm run package:plugin # build portable ZIP + SHA-256
 npm run test:live -- --config /abs/path/config.json  # calls real models

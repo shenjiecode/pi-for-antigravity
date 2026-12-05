@@ -146,8 +146,9 @@ Antigravity 网页端运行在每次新对话重建的云端 Linux VM（自带 N
 
 ```bash
 npm ci
-npm run check          # 版本号一致性 + TypeScript 检查
-npm test               # 离线测试（真实内嵌 Pi SDK + 本地 Mock SSE 服务）
+npm run check          # 版本一致性、类型检查、架构约束、文档校验、构建、插件打包与 npm 产物校验
+npm test               # 离线测试（真实内嵌 Pi SDK + 端到端场景 + 本地 Mock SSE 服务）
+npm run audit:production # 运行时依赖高危/严重漏洞审计
 npm run validate:agy   # 使用 agy CLI 校验仓库根目录与打包插件
 npm run package:plugin # 生成可移植 ZIP 与 SHA-256
 npm run test:live -- --config /abs/path/config.json  # 消耗真实模型额度
