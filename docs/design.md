@@ -5,51 +5,58 @@
 ## 1. Architecture & boundaries
 
 ```text
-Antigravity / stdio MCP client
-  └─ pi-for-antigravity (Node.js stdio server)
-       ├─ execute → pi --print --approve --tools '*' --no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes
-       └─ review  → git (read-only) + pi --print --no-approve --tools read,grep,find,ls ...
+Antigravity Local Plugin (stdio MCP) ──┐
+                                       ├─▶ pfa (Node.js runtime)
+Antigravity Web / Remote (Skill + CLI) ┘     ├─ Embedded @earendil-works/pi-coding-agent SDK
+                                             │   ├─ execute → tools: read,bash,edit,write,grep,find,ls (or read-only subset)
+                                             │   └─ review  → git (read-only) + tools: read,grep,find,ls
+                                             └─ Isolated managed store (~/.config/pi-for-antigravity/pi/) + env overrides
 ```
 
-- **Local CLI boundary**: launches the user's installed `pi` CLI as a subprocess per call (`shell: false`, prompt via `stdin`). No embedded `pi` SDK, HTTP daemon, or credential store.
-- **Minimal surface**: two tools (`execute`, `review`), one `always_on` delegation rule (`rules/pi-delegation.md`), and minimal optional per-role config (`provider`, `model`, `thinking`, `prompt`; omitting them uses the local `pi` default).
+- **Embedded managed SDK boundary**: embeds `@earendil-works/pi-coding-agent` directly in-process via `ModelRuntime`, `createAgentSession`, `SessionManager`, and `DefaultResourceLoader` (`noExtensions`, `noSkills`, `noPromptTemplates`, `noThemes`). No external `pi` CLI installation is required, and external `~/.pi/agent` files are never read.
+- **Minimal MCP surface**: only two tools (`execute`, optional `review`)—configuration and authentication live exclusively in the `pfa` CLI and environment variables so the main agent's tool schema stays minimal.
 - **Main agent stays in charge**: no mandatory review, retry/repair loop, task queue, worktree isolation, or acceptance gate.
 
 ## 2. Tool contracts
 
-### `execute`
+### `execute` (`pfa exec`)
 - Inputs: `prompt`, absolute `cwd`, optional `session_id`, optional `read_only`.
-- Runs with full builtin tools by default (disabling extensions, nested MCP, skills, prompt templates, and themes); passing `read_only: true` restricts that invocation to `--no-approve --tools read,grep,find,ls` with a read-only research system prompt. Starts fresh unless `session_id` is supplied.
+- Runs with full builtin tools (`read,bash,edit,write,grep,find,ls`) by default; passing `read_only: true` restricts that invocation to `read,grep,find,ls` with a read-only research system prompt. Starts fresh unless `session_id` is supplied.
 - Resumed sessions must match `role === "executor"` and canonical `cwd`, and retain their saved model/runtime settings.
 - Same-session overlap is rejected (`busy` guard). Different sessions may run concurrently and share `cwd`.
 
-### `review`
+### `review` (`pfa review`)
 - Inputs: `prompt`, absolute `cwd`, optional `base_ref` (default `HEAD`).
-- Always fresh; disables skills, prompt templates, themes, and approvals, limiting tools to `read,grep,find,ls` (a tool boundary, not an OS sandbox).
+- Always fresh; limits tools to `read,grep,find,ls` (a tool boundary, not an OS sandbox).
 - Server prepares `review.md` via fixed read-only Git commands (`status`, `ls-files --others`, `diff --stat`, `diff --name-only`, `diff`) scoped consistently to the repository root; common lockfiles remain in `Diff summary` and are listed as omitted from the tracked-file diff so the reviewer focuses on code changes while still able to `read` them if needed. Handles non-Git and unborn repos explicitly and rejects invalid explicit `base_ref`.
 
-### Outputs & failure detection
-- Returns `status`, `role`, `session_id`, `config_path`, inline `result` (max 24,000 chars), compact `stats` (`elapsed_ms`, `turns`, `tool_calls`, plus optional `usage`, `context_tokens`, `session_turns`), `output_path`, `stderr_path`, optional `read_only`/`provider`/`model`/`thinking_requested`/`thinking_effective`/`session_path`, and a config `hint` on failure.
-- When an MCP client supplies `_meta.progressToken`, streams concise `notifications/progress` updates (start, model, tool calls, tool errors, finish) by tailing newly appended lines of the active `pi` session `.jsonl` without altering `pi --mode text` output or leaking thinking text.
-- Compares the final assistant message ID in the session `.jsonl` before and after execution so a failed resume never returns a stale prior answer. Non-zero exit, abnormal `stopReason`, or empty output marks `status: "failed"`.
+### Outputs, progress & cancellation
+- Returns `status`, `role`, `session_id`, `config_path`, inline `result` (max 24,000 chars), compact `stats` (`elapsed_ms`, `turns`, `tool_calls`, plus optional `usage`, `context_tokens`, `session_turns`), `output_path`, `stderr_path`, optional `read_only`/`provider`/`model`/`thinking_requested`/`thinking_effective`/`session_path`, and a `hint` on failure.
+- Subscribes directly to `session.subscribe(event)` (`tool_execution_start`, `tool_execution_end`, `entry_appended`) to stream concise `notifications/progress` updates (and `[pfa]` stderr lines in CLI mode) in real time without leaking thinking text.
+- Compares the final assistant message ID in the persisted session `.jsonl` before and after execution so a failed resume never returns a stale prior answer.
+- MCP request abort, stdio close, or SIGINT/SIGTERM triggers `session.abort()` (which kills the active bash process tree via Pi SDK's `killProcessTree`) and disposes active sessions cleanly.
 
-## 3. Process lifecycle & platform launch
+## 3. Managed credentials, isolation & Remote Agents
 
-- **Windows launch**: resolves `PATH`, `%USERPROFILE%\.pi\agent\bin`, `%APPDATA%\npm`, and Node's directory. Managed `pi-launcher.js` and npm `pi.cmd` shims resolve to their JS entry and run directly via `process.execPath` without `cmd.exe`. Unknown `.cmd`/`.bat` wrappers fail explicitly.
-- **Environment isolation**: strips inherited `PI_SESSION_*` / `PI_MODEL` / `PI_PROVIDER` / `PI_REASONING_LEVEL` variables before spawning `pi`.
-- **Cancellation**: MCP request abort or stdio close terminates the child and its discovered descendant processes (`taskkill /F /T` on Windows; `SIGTERM`, short liveness poll up to 1s, then `SIGKILL` on POSIX).
+- **Isolation**: `ModelRuntime.create({ authPath, modelsPath, refreshOnCreate: false })` always points to `pfa`'s own managed `pi/` directory and `SettingsManager.inMemory(...)`, never reading `~/.pi/agent`.
+- **Single local source of truth**: `pfa setup` / `pfa auth` and the Antigravity MCP plugin share `~/.config/pi-for-antigravity/` (`%APPDATA%\pi-for-antigravity\` on Windows) by default, so users configure once locally without re-logging in across plugin updates, restarts, or CLI/MCP switches. Runtime `state/` (`sessions/`, `runs/`) lives in `${PLUGIN_DATA}/state` in plugin mode. Existing legacy `${PLUGIN_DATA}/config.json` files continue to load seamlessly and ignore obsolete `pi.command` fields.
+- **Environment precedence (Remote Agents / Web)**:
+  - API keys in environment variables (`ZAI_CODING_CN_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc., or custom `PFA_BASE_URL` + `PFA_API_KEY`) always override stored `auth.json` via `setRuntimeApiKey`.
+  - Role overrides (`PFA_EXECUTOR_MODEL`, `PFA_EXECUTOR_THINKING`, `PFA_REVIEWER_MODEL`, `PFA_REVIEWER_THINKING`, `PFA_REVIEWER_ENABLED`) override `config.json`.
+  - `pfa env` exports pasteable `.env` lines for Antigravity Web global **Settings → Environment**.
 
 ## 4. Distribution & storage
 
-- **Config precedence**: `--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone platform config (`~/.config/pi-for-antigravity/` or `%APPDATA%\pi-for-antigravity\`).
-- **Bootstrap & retention**: when using the default config path (`${PLUGIN_DATA}/config.json` in plugin mode, or the platform standalone config path otherwise) and the file is missing, initializes it from `config.example.json` atomically without overwriting existing files (`stateDir: "./state"` in plugin mode; platform standalone state dir otherwise). Old runs (>7d or >50) and inactive sessions (>30d or >100) are pruned automatically after runs finish, excluding active runs/sessions.
+- **Config precedence**: `--config` → `PFA_CONFIG` / `PI_FOR_ANTIGRAVITY_CONFIG` → `PFA_HOME/config.json` → existing `${PLUGIN_DATA}/config.json` → standalone user config (`~/.config/pi-for-antigravity/config.json` or `%APPDATA%\pi-for-antigravity\config.json`).
+- **Retention**: old runs (>7d or >50) and inactive sessions (>30d or >100) are pruned automatically after runs finish, excluding active runs/sessions.
 - **Distribution channels**:
-  - **Repository root** (`plugin.json`, `mcp_config.json`, `rules/`, `assets/`, `skills/`): directly installable via `agy plugin install https://github.com/shenjiecode/pi-for-antigravity` (runs `npx -y pi-for-antigravity@<version>`) or as an Agent Skill via `skills/pi-delegation/SKILL.md`.
-  - **npm package (`pi-for-antigravity`)**: exposes `npx pi-for-antigravity` (stdio MCP), `npx pi-for-antigravity install` (installs the bundled `build/antigravity` copy with pinned `process.execPath`, intentionally omitting `skills/` to avoid duplicating `rules/pi-delegation.md`), and `npx pi-for-antigravity execute|review` (thin CLI fallback reusing `Runner` with JSON stdout and stderr progress).
-  - **Release ZIP (`pi-for-antigravity-<version>.zip`)**: portable self-contained bundle (`server.cjs` + `install.cjs` + licenses) for offline / zero-npm installation.
+  - **Repository root** (`plugin.json`, `mcp_config.json`, `rules/`, `assets/`, `skills/`): directly installable as an Antigravity plugin via `agy plugin install https://github.com/shenjiecode/pi-for-antigravity`; `rules/pi-delegation.md` and `skills/pi-delegation/` also serve Antigravity Web / Remote Agents.
+  - **npm package (`pi-for-antigravity`)**: exposes both short `pfa` and `pi-for-antigravity` binaries (`setup`, `auth`, `config`, `models`, `status`, `env`, `install`, `exec`/`execute`, `review`, and bare stdio MCP).
+  - **Release ZIP (`pi-for-antigravity-<version>.zip`)**: portable self-contained ESM bundle (`server.mjs` + `photon_rs_bg.wasm` + `install.cjs` + licenses) for offline / zero-npm installation.
 
 ## References
 
 - [MCP stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio)
 - [Antigravity Plugins & Rules](https://antigravity.google/docs/build-plugins/)
-- [pi CLI integration](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/cli-integration.md)
+- [Antigravity Remote Agents](https://antigravity.google/docs/remote-agents/)
+- [Pi SDK](https://docs.pi.dev/latest/sdk)

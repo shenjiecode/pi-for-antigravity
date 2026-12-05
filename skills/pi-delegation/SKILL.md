@@ -2,20 +2,22 @@
 name: pi-delegation
 description: >-
   Delegate multi-turn codebase search, multi-file edits, test loops, and optional
-  read-only Git reviews to your local pi CLI via pi-for-antigravity. Use when the
-  pi-for-antigravity MCP plugin is not installed (CLI fallback) or when delegating
-  to pi from other coding agents such as Claude Code, Cursor, or Codex.
+  read-only Git reviews via pfa (pi-for-antigravity's embedded Pi SDK). Use in
+  Antigravity Web / Remote Agents, when MCP tools are unavailable, or from other
+  coding agents such as Claude Code, Cursor, or Codex.
 ---
 
-# Pi Delegation (MCP & CLI Fallback)
+# Pi Delegation (MCP & `pfa` CLI Fallback)
 
-Keep planning, architecture, key design decisions, and final judgment in the main agent. Treat local `pi` (`execute`) as a faster, often lighter-weight execution worker—not an autonomous architect.
+Keep planning, architecture, key design decisions, and final judgment in the main agent. Treat `pfa` (`execute` / `pfa exec`) as a faster, often lighter-weight execution worker—not an autonomous architect.
+
+`pi-for-antigravity` embeds its own managed Pi SDK—**no external `pi` CLI installation is required**.
 
 ## 1. When to Delegate
 
-- **Delegate (`execute`)**: multi-turn repo work (~3+ tool turns)—broad codebase scans, unfamiliar areas, multi-file edits/refactors, test/debug loops, or large log analysis.
-- **Keep local**: quick 1–2 turn reads/edits on known files, browser tasks, and work better suited to native tools or other specialized subagents/MCPs.
-- **Review (`review`, optional)**: trigger by **risk** rather than line count—large change batches or small high-risk changes (auth/session, concurrency, state/lifecycle, storage/security). Skip for low-risk edits. Always assess findings yourself rather than running automatic fix/review loops.
+- **Delegate (`execute` / `pfa exec`)**: multi-turn repo work (~3+ tool turns)—broad codebase scans, unfamiliar areas, multi-file edits/refactors, test/debug loops, or large log analysis.
+- **Keep local**: quick 1–2 turn reads/edits on known files, browser tasks, non-code conversations, and work better suited to native tools or other specialized subagents/MCPs.
+- **Review (`review` / `pfa review`, optional)**: trigger by **risk** rather than line count—large change batches or small high-risk changes (auth/session, concurrency, state/lifecycle, storage/security). Skip for low-risk edits. Always assess findings yourself rather than running automatic fix/review loops.
 
 ## 2. How to Scope & Stay in Control
 
@@ -28,22 +30,25 @@ Keep planning, architecture, key design decisions, and final judgment in the mai
 
 ## 3. How to Invoke
 
-### Preferred: Native MCP Tools (if available)
+### Preferred: Native MCP Tools (Local Antigravity Plugin)
 
 If the current agent already exposes the `pi-for-antigravity` MCP tools (`execute` and `review`), call them directly—this provides native background execution and live progress updates.
 
-### Fallback: CLI Mode (no MCP setup required)
+### Fallback: `pfa` CLI Mode (Antigravity Web / Remote Agents / Other Agents)
 
-When MCP tools are not configured, run `pi-for-antigravity` directly via your shell tool. It reuses the exact same runner, config, session store, and read-only Git review bundler as the MCP server.
+When MCP tools are not configured (such as in Antigravity Web / Remote Agents), run `pfa` directly via your shell tool. It embeds the exact same managed Pi SDK, session store, and read-only Git review bundler as the MCP server.
 
-**Prerequisites**: `node >= 22.19` and a working, authenticated local `pi` CLI (`pi --version`). Use `pi-for-antigravity` if installed globally, otherwise `npx -y pi-for-antigravity`.
+- **Command resolution**: prefer `pfa` if installed globally (for example via project Setup script `npm i -g pi-for-antigravity`). If `command -v pfa` is missing, fall back to `npx -y -p pi-for-antigravity pfa`.
+- **Authentication**:
+  - **Antigravity Web / Remote Agents**: reads API keys and model overrides directly from environment variables configured once in **Settings → Environment** (for example `ZAI_CODING_CN_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `PFA_BASE_URL` + `PFA_API_KEY`, plus `PFA_EXECUTOR_MODEL` / `PFA_REVIEWER_MODEL`). Never ask the user to paste raw API keys into chat.
+  - **Local machine**: reads API keys from `pfa`'s managed store (`pfa setup`) or environment variables.
 
-#### Delegated execution (`execute`)
+#### Delegated execution (`pfa exec`)
 
 Pipe the prompt via heredoc (`<<'EOF'`) to avoid shell-escaping issues:
 
 ```bash
-npx -y pi-for-antigravity execute --cwd /abs/path/to/repo --read-only <<'EOF'
+pfa exec --cwd /abs/path/to/repo --read-only <<'EOF'
 Map the architecture, key file paths, exported interfaces, and state boundaries.
 EOF
 ```
@@ -51,7 +56,7 @@ EOF
 Omit `--read-only` for implementation, multi-file edits, or baseline test commands:
 
 ```bash
-npx -y pi-for-antigravity execute --cwd /abs/path/to/repo <<'EOF'
+pfa exec --cwd /abs/path/to/repo <<'EOF'
 Goal: ...
 Constraints: ...
 Expected outcome & verification: report exact commands run and observed results.
@@ -61,15 +66,15 @@ EOF
 Resume an earlier executor session using the `session_id` returned in the JSON output:
 
 ```bash
-npx -y pi-for-antigravity execute --cwd /abs/path/to/repo --session-id <uuid> <<'EOF'
+pfa exec --cwd /abs/path/to/repo --session-id <uuid> <<'EOF'
 Continue with milestone 2: ...
 EOF
 ```
 
-#### Optional independent read-only review (`review`)
+#### Optional independent read-only review (`pfa review`)
 
 ```bash
-npx -y pi-for-antigravity review --cwd /abs/path/to/repo --base-ref HEAD <<'EOF'
+pfa review --cwd /abs/path/to/repo --base-ref HEAD <<'EOF'
 Original intent: ...
 Focus areas: regressions, invariants, edge cases.
 EOF
@@ -78,12 +83,14 @@ EOF
 #### CLI behavior & outputs
 
 - **`stdout`**: structured JSON with `status` (`completed` | `failed` | `cancelled`), `session_id`, `config_path`, `result` (up to 24,000 chars inline), `stats` (`elapsed_ms`, `turns`, `tool_calls`, plus optional `usage`, `context_tokens`, `session_turns`), `output_path` (full text), and `stderr_path`.
-- **`stderr`**: live `[pi] ...` progress lines (pass `--quiet` to suppress).
+- **`stderr`**: live `[pfa] ...` progress lines (pass `--quiet` to suppress).
 - **Exit code**: `0` on `completed`, non-zero on failure/cancellation.
-- **Configuration**: pass `--config /abs/path/config.json` or rely on the default standalone config (`~/.config/pi-for-antigravity/config.json` on Linux/macOS, `%APPDATA%\pi-for-antigravity\config.json` on Windows; auto-uses your local `pi` default model if omitted).
-- **Fallback on error**: if `pi` or `pi-for-antigravity` fails to start or is unavailable, report the error and fall back to doing the work locally rather than retrying blindly.
+- **Diagnostics & fallback**: run `pfa status` to check active credentials and resolved models. If `pfa` fails to start or lacks credentials, report the error clearly (never ask for API keys in chat; remind the user to configure **Settings → Environment** on Web or run `pfa setup` locally) and fall back to doing the work locally rather than retrying blindly.
 
-## 4. Optional Upgrade to Native Plugin / MCP
+## 4. Setup Summary
 
-- **Antigravity App & CLI**: `npx -y pi-for-antigravity install` (installs the plugin with `always_on` rule, bundled MCP server, and live `/tasks` progress).
-- **Other stdio MCP clients** (Claude Code, Cursor, Codex, etc.): configure stdio command `npx -y pi-for-antigravity` (optionally with `--config /abs/path/config.json`).
+- **Local Antigravity App / CLI**: `npm i -g pi-for-antigravity && pfa install && pfa setup` (or `npx -y pi-for-antigravity install`).
+- **Antigravity Web / Remote Agents**:
+  1. Export once locally with `pfa env` and paste into global **Settings → Environment**.
+  2. Upload `skills/pi-delegation/` to **Customizations → Skills** (and optionally `rules/pi-delegation.md` to **Customizations → Rules**).
+  3. Optionally add `npm i -g pi-for-antigravity` to each remote project's **Setup script** for instant startup without `npx` downloads.

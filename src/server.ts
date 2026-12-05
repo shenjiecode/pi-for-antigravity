@@ -9,7 +9,7 @@ export async function createServer(configPath: string) {
   const config = await loadConfig(configPath);
   const runner = new Runner(configPath);
   const server = new McpServer({ name: "pi-for-antigravity", version: VERSION }, {
-    instructions: "Delegates local execution (execute) and optional read-only diff review (review) to pi. Config file: " + configPath,
+    instructions: "Delegates execution (execute) and optional read-only diff review (review) to the embedded managed Pi SDK. Config file: " + configPath,
   });
   const prompt = z.string().min(1).describe("Goal, relevant constraints, expected outcome, and verification or review focus.");
   const cwd = z.string().min(1).describe("Absolute path of the target project.");
@@ -45,7 +45,7 @@ export async function createServer(configPath: string) {
   };
   server.registerTool("execute", {
     title: "Delegate execution to pi",
-    description: "Run a local pi executor with full builtin tools (files, search, shell) for broad codebase search, multi-file edits/refactors, tests, or log analysis; optionally pass read_only to restrict the run to read/grep/find/ls exploration. Concurrent calls share cwd; runs without extensions or nested MCP. Pass session_id to continue an earlier session.",
+    description: "Run the embedded Pi executor with full builtin tools (files, search, shell) for broad codebase search, multi-file edits/refactors, tests, or log analysis; optionally pass read_only to restrict the run to read/grep/find/ls exploration. Concurrent calls share cwd; runs without extensions or nested MCP. Pass session_id to continue an earlier session.",
     inputSchema: {
       prompt,
       cwd,
@@ -57,7 +57,7 @@ export async function createServer(configPath: string) {
   if (config.roles.reviewer.enabled) {
     server.registerTool("review", {
       title: "Optional independent pi review",
-      description: "Run a fresh, read-only pi reviewer (read, grep, find, ls only) on current working-tree changes against base_ref (default HEAD) plus untracked files. Include original intent, focus areas, and scope if unrelated edits exist.",
+      description: "Run a fresh, read-only Pi reviewer (read, grep, find, ls only) on current working-tree changes against base_ref (default HEAD) plus untracked files. Include original intent, focus areas, and scope if unrelated edits exist.",
       inputSchema: { prompt, cwd, base_ref: z.string().min(1).optional().describe("Git commit/ref baseline (default HEAD). Compares current working tree and lists untracked files.") },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     }, (args, extra) => invoke("reviewer", args, extra));

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo.png" alt="Pi for Antigravity logo" width="112" height="112">
-  <h1>Pi for Antigravity</h1>
-  <p>非官方 Antigravity App / CLI 插件与本地 stdio MCP，将 Antigravity 连接到你本机已有的 <code>pi</code> CLI。</p>
+  <h1>Pi for Antigravity (<code>pfa</code>)</h1>
+  <p>内嵌自管理 Pi SDK 的 Antigravity 插件、stdio MCP 与短命令 CLI——无需提前安装或配置外部 <code>pi</code> CLI，同时支持本地端与网页端/远程项目。</p>
   <p>
     <a href="https://www.npmjs.com/package/pi-for-antigravity"><img src="https://img.shields.io/npm/v/pi-for-antigravity" alt="npm version"></a>
     <a href="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml"><img src="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
@@ -10,15 +10,17 @@
   <p><a href="README.md">English</a> · <a href="zh.md">简体中文</a></p>
 </div>
 
-把多轮代码搜索、批量文件修改和测试调试循环卸载到更快/更便宜的本地 `pi` 模型上——用少量等待时间换取主模型更清爽的上下文与额度节省。
+把多轮代码搜索、批量文件修改和测试调试循环卸载到更快/更便宜的模型上——用少量等待时间换取主模型更清爽的上下文与额度节省。
 
-- **`execute`**：把大范围代码搜索、多文件修改/重构、运行测试和日志分析委派给 `pi`。
-- **`review`**：可选的全新只读审查，基于 Git 基线（默认 `HEAD`）检查当前工作区改动及未跟踪文件。
+- **`execute`（`pfa exec`）**：把大范围代码搜索、多文件修改/重构、运行测试和日志分析委派给内嵌托管的 Pi SDK。
+- **`review`（`pfa review`）**：可选的全新只读审查，基于 Git 基线（默认 `HEAD`）检查当前工作区改动及未跟踪文件。
 
 主模型保留规划、协调、原生工具/Browser 与最终判断。
 
 ```text
-Antigravity → 本地 stdio MCP → 本机 pi CLI → 你配置的模型服务
+本地 Antigravity App/CLI  → Plugin (stdio MCP)  ─┐
+                                                 ├─▶ 托管 Pi SDK (pfa) → 你的 API Key 服务商
+网页端 / 远程 Remote VM   → Skill + Rules + CLI ┘
 ```
 
 ## 真实重构参考数据
@@ -33,58 +35,79 @@ Antigravity → 本地 stdio MCP → 本机 pi CLI → 你配置的模型服务
 | 有效非缓存 Token（输入+输出） | 348K | 487K | **58.3%** |
 | 输出 Token（含思考） | 36K | 104K | **74.4%** |
 
-- **成本与延迟权衡**：5 次 `execute`（`glm-5.3-flash`，约 95% 缓存命中）总估算约 **$0.25**；单次耗时约 1.5–4 分钟（互不重叠的模块可并行），全仓 `review` 耗时约 4 分钟。
+- **成本与延迟权衡**：5 次 `execute`（`glm-5.3-flash`，约 95% 缓存命中）总估算约 **\$0.25**；单次耗时约 1.5–4 分钟（互不重叠的模块可并行），全仓 `review` 耗时约 4 分钟。
 - **独立审查价值**：在 44/44 测试全部通过的情况下，全新只读 `review`（`glm-5.4`）仍挖出 1 个真实数据丢失级 Blocker 及多处并发与状态一致性隐患。
 
 ## 前置要求
 
 - **Node.js >= 22.19**
-- 本机已安装并完成认证的 **`pi`** CLI（已测 `pi 1.5.2`）。安装前先确认 `pi --version` 和普通对话可用。
-- **Git**（用于 Git 审查；Windows 下 Git for Windows 同时提供 `pi` 所需的 Git Bash）。
+- **Git**（用于 Git 审查）
+- 任意 Pi 支持的模型服务 **API Key**（内置 40+ 服务商如智谱 Z.AI、OpenRouter、OpenAI、Anthropic、Google Gemini、DeepSeek、Kimi、MiniMax、Qwen 等，或任意 OpenAI 兼容自定义端点）。**不再需要本机预先安装 `pi` CLI。**
 
-## 安装
+## 快速上手（本地 Antigravity App / CLI）
 
-### 方式 1：npm 一键安装（推荐 — Antigravity App 与 CLI 通用）
-
-```bash
-npx -y pi-for-antigravity install
-```
-
-将独立打包副本（`server.cjs`）安装到 `~/.gemini/config/plugins/pi-for-antigravity/`（Windows：`%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`）并固定当前 Node 路径，启动极快且装完可离线使用。支持 `--config /abs/path/config.json` 与 `--target /abs/path/plugin-dir`。
-
-### 方式 2：Antigravity CLI 官方安装（`agy`）
+### 1. 安装并做一次配置
 
 ```bash
-agy plugin install https://github.com/shenjiecode/pi-for-antigravity
+npm i -g pi-for-antigravity
+pfa install
+pfa setup
 ```
 
-直接从 GitHub 安装，并通过 `npx -y pi-for-antigravity@<version>` 启动 MCP 服务。
+- `pfa install` 将独立打包副本（`server.mjs`）安装到 `~/.gemini/config/plugins/pi-for-antigravity/`（Windows：`%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`）并固定当前 Node 路径。
+- `pfa setup` 交互式完成一次 API Key 与 `executor`/`reviewer` 模型配置。凭据保存在 `pfa` 独立托管目录（`~/.config/pi-for-antigravity/pi/auth.json`；Windows：`%APPDATA%\pi-for-antigravity\pi\auth.json`），**与外部 `~/.pi/agent` 完全隔离**。
+- **一次配置，本地共享免重登**：本地 MCP 插件与终端 `pfa` CLI 共享同一份托管配置与凭据，升级/重装插件、重启电脑、切换项目都不需要重新配置；若本地 shell 已经导出了对应服务商的 API Key 环境变量（如 `ZAI_CODING_CN_API_KEY`、`OPENAI_API_KEY`），即使不跑 `pfa setup` 也能直接用。
 
-### 方式 3：GitHub Release ZIP（离线 / 无需 npm）
+其他本地安装方式：
+- **免全局安装**：`npx -y pi-for-antigravity install`
+- **Antigravity CLI 官方安装**：`agy plugin install https://github.com/shenjiecode/pi-for-antigravity`
+- **GitHub Release ZIP（离线）**：从 [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases) 下载解压后运行 `node ./install.cjs`
 
-从 [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases) 下载 `pi-for-antigravity-<version>.zip`，解压后进入 `pi-for-antigravity/` 目录运行：
+重启 Antigravity App，在 **Customizations → Installed** 确认已启用即可。
 
-```bash
-node ./install.cjs
-```
+## Antigravity 网页端 / 远程项目（Remote Agents）
 
-重启 Antigravity App，在 **Customizations → Installed** 确认已启用。更新时重新运行安装器即可保留个人配置。停用或卸载可在 **Customizations → Installed** 操作，或运行 `agy plugin disable|uninstall pi-for-antigravity`。
+Antigravity 网页端运行在每次新对话重建的云端 Linux VM（自带 Node.js 22），本地 stdio 插件不会同步到云端。借助内嵌 Pi SDK + 纯环境变量授权，只需做一次全局配置即可在所有远程项目中使用：
 
-## 配置
+1. **全局环境变量（配置一次，每次新 VM 自动授权）**：本地运行 `pfa env`，将输出的 `.env` 文本整段粘贴到网页端 **Settings → Environment → Environment variables**：
+   ```env
+   ZAI_CODING_CN_API_KEY=你的key
+   PFA_EXECUTOR_MODEL=zai-coding-cn/glm-5.3-flash
+   PFA_EXECUTOR_THINKING=high
+   PFA_REVIEWER_MODEL=zai-coding-cn/glm-5.4
+   PFA_REVIEWER_THINKING=high
+   ```
+   *（若使用自定义 OpenAI 兼容中转站，配置 `PFA_BASE_URL`、`PFA_API_KEY` 和 `PFA_EXECUTOR_MODEL=custom/<模型名>` 即可。）*
+2. **全局 Skill 与 Rule（上传一次，跨项目生效）**：
+   - 在 **Customizations → Skills → `+ Add Skill`** 上传 `skills/pi-delegation/`（CLI 降级执行手册）。
+   - 推荐在 **Customizations → Rules** 添加 [rules/pi-delegation.md](rules/pi-delegation.md)，让主模型在所有远程代码项目里主动判断是否委派给 `pfa`。
+3. **项目级预装加速（可选）**：在远程项目的 **Project Settings → Environment → Setup script**（或仓库 `.agents/environment.json`）加一行：
+   ```bash
+   npm i -g pi-for-antigravity
+   ```
+   这样每次新开远程对话都会提前装好 `pfa`，免去 `npx` 下载等待；若某项目未配 Setup script，Skill 会自动降级走 `npx -y -p pi-for-antigravity pfa`。
 
-插件模式下，配置与状态存放在宿主提供的 `PLUGIN_DATA` 目录：
+## 短命令一览（`pfa`）
 
-- `${PLUGIN_DATA}/config.json`：首次启动 MCP 时从 `config.example.json` 自动创建，开箱即用，直接使用你本机 `pi` 的默认模型。
-- `${PLUGIN_DATA}/state/`：会话元数据与运行输出（超过 7 天或 50 条的旧 `runs/`，以及超过 30 天或 100 条的闲置 `sessions/` 会自动清理）。
+| 命令 | 说明 |
+| --- | --- |
+| `pfa setup` | 一次性交互向导（也支持非交互参数），配置 API Key 与角色模型 |
+| `pfa auth set\|list\|remove` | 管理独立托管的 API Key（支持 `--key-stdin`、`--base-url`） |
+| `pfa config show\|set` | 查看或修改 `executor`/`reviewer` 模型、thinking 与开关 |
+| `pfa models [provider] [--all]` | 列出当前已认证可用模型（加 `--all` 查看全部内置模型） |
+| `pfa status [--json]` | 检查配置路径、已配凭据（脱敏）与实际生效模型 |
+| `pfa env` | 导出 `.env` 片段，方便一键粘贴到网页端 **Settings → Environment** |
+| `pfa install` | 安装/更新本地 Antigravity 插件 |
+| `pfa exec`（兼容 `execute`） | CLI 委派执行（`stdout` 输出 JSON，`stderr` 输出实时 `[pfa]` 进度） |
+| `pfa review` | CLI 独立只读代码审查 |
+| `pfa` | 无参数启动 stdio MCP Server（仅暴露 `execute` 与可选 `review`） |
 
-实际配置路径可在 MCP 初始化信息、启动 stderr 或工具返回的 `config_path` 字段查看。
+## 配置与环境变量覆盖
 
-每个角色的 `provider`、`model`、`thinking` 均为可选：省略（如 `config.example.json` 所示）即直接使用本机 `pi` 默认模型；若指定 `provider` 则必须同时指定 `model`。下面的 JSON 是显式按角色覆盖的示例：
+默认配置文件位于 `~/.config/pi-for-antigravity/config.json`（Windows 为 `%APPDATA%\pi-for-antigravity\config.json`），可通过 `--config`、`PFA_CONFIG` 或 `PFA_HOME` 覆盖。
 
 ```json
 {
-  "pi": { "command": "pi" },
-  "stateDir": "./state",
   "roles": {
     "executor": {
       "provider": "zai-coding-cn",
@@ -101,38 +124,30 @@ node ./install.cjs
 }
 ```
 
-- `pi.command`：命令名、原生可执行文件或 `.js`/`.mjs`/`.cjs` 入口；`pi.agentDir` 可选覆盖 `PI_CODING_AGENT_DIR`。
-- `roles.<name>`：可选 `provider`、`model`、`thinking`（`off` | `minimal` | `low` | `medium` | `high` | `xhigh` | `max`）与 `prompt`。设 `"reviewer": { "enabled": false }` 并重连 MCP 可隐藏 `review`。
-- 新调用自动重载配置；续接执行器沿用原会话配置。
-- 配置优先级：`--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → 独立默认路径（Linux/macOS 为 `~/.config/pi-for-antigravity/config.json`，Windows 为 `%APPDATA%\pi-for-antigravity\config.json`，支持 XDG 环境变量）。相对路径相对于配置文件目录解析。
-- **Windows `pi` 查找**：依次查找 `PATH`、`%USERPROFILE%\.pi\agent\bin`、`%APPDATA%\npm` 和 Node 目录；托管 `pi-launcher.js` 与 npm `pi.cmd` 会直接通过 Node 启动 JS 入口，不经 `cmd.exe`。
+- **环境变量优先级始终高于配置文件**（适配远程 VM 与 CI）：
+  - API Key：支持 Pi SDK 全部内置服务商环境变量（`ZAI_CODING_CN_API_KEY`、`OPENROUTER_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`DEEPSEEK_API_KEY` 等），或自定义端点 `PFA_BASE_URL` + `PFA_API_KEY`（可选 `PFA_PROVIDER`、`PFA_API`）。
+  - 角色覆盖：`PFA_EXECUTOR_MODEL`（格式 `provider/model`）、`PFA_EXECUTOR_THINKING`、`PFA_REVIEWER_MODEL`、`PFA_REVIEWER_THINKING`、`PFA_REVIEWER_ENABLED`（`true`/`false`）。
+- **目录与隔离**：
+  - 凭据与自定义端点：`<configDir>/pi/auth.json` 与 `<configDir>/pi/models.json`（`0600`），与外部 `~/.pi/agent` 彻底隔离。
+  - 运行状态（`sessions/` 与 `runs/`）：插件模式下存放在 `${PLUGIN_DATA}/state`，独立模式存放在系统 state 目录（超过 7 天或 50 条的旧 `runs/`，以及超过 30 天或 100 条的闲置 `sessions/` 自动清理）。
+- 新调用自动重载配置与凭据；续接执行器沿用原会话模型设置。
 
-## 工具与范围
+## MCP 工具与边界
 
 | 工具 | 参数 | 行为 |
 | --- | --- | --- |
-| `execute` | `prompt`、绝对路径 `cwd`、可选 `session_id`、可选 `read_only` | 默认完整内置工具（设 `read_only: true` 则本次仅限 `read,grep,find,ls`，禁止修改与 shell）；不同会话可并行但共享 `cwd`（同一会话禁止并发）。 |
+| `execute` | `prompt`、绝对路径 `cwd`、可选 `session_id`、可选 `read_only` | 默认完整内置工具（`read,bash,edit,write,grep,find,ls`）；设 `read_only: true` 仅限只读四工具（禁止修改与 shell）；不同会话可并行但共享 `cwd`（同一会话禁止并发）。 |
 | `review` | `prompt`、绝对路径 `cwd`、可选 `base_ref` | 全新上下文；仅 `read,grep,find,ls`；附带 diff 摘要（主 diff 文件自动省略常见 lockfile 噪音）与未跟踪文件清单。 |
 
-- 两个角色均以 `pi --print --no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes` 启动，保持干净的运行环境（不支持依赖 provider 扩展的模型）。
-- 返回值附带精简 `stats`（`elapsed_ms`、`turns`、`tool_calls`，以及可用时的 `usage`、`context_tokens`、`session_turns`），便于主模型感知会话上下文增长并决定何时新开会话。长文本内联截断为 24,000 字符，完整内容保存在 `output_path`。
-- Antigravity 命名空间为 `pi-for-antigravity_pi`，启用 eager 加载与宿主后台运行。headless `agy` 需显式放行权限，例如 `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`。
-- 边界：不捆绑 `pi`/SDK，不管理模型凭据或账号，不含自动返修/审批循环，不做远程或 WSL 桥接。
-
-## 独立 MCP、CLI 降级与 Agent Skill
-
-其他编码 Agent（Claude Code、Cursor、Codex 等）可直接接入 stdio MCP，或安装仓库附带的 Agent Skill 作为免配 MCP 的 CLI 降级方案：
-
-- **Agent Skill（CLI 降级）**：安装 [skills/pi-delegation/SKILL.md](skills/pi-delegation/SKILL.md)（例如 `npx skills add shenjiecode/pi-for-antigravity`）——若当前环境已有 MCP 工具则优先调用 MCP，未配置 MCP 时自动降级到下面的 CLI 子命令。
-- **直接 CLI 调用**：`npx -y pi-for-antigravity execute --cwd /abs/path`（可选 `--session-id <uuid>`、`--read-only`）或 `review --cwd /abs/path`（可选 `--base-ref HEAD`）。支持 `--prompt "..."` 或通过 stdin 传入 prompt；`stdout` 输出结构化 JSON，`stderr` 输出实时进度（加 `--quiet` 可关闭进度）。
-- **独立 stdio MCP**：直接启动 `npx -y pi-for-antigravity --config /abs/path/config.json`。
+- MCP 保持极简工具面（只暴露 `execute` 与可选 `review`，配置操作不放进 MCP）。
+- 内嵌 Pi SDK 以隔离模式运行（禁用外部 extensions / skills / prompt templates / themes），通过 SDK 事件订阅实时推送 `notifications/progress`，返回值附带精简 `stats`（`elapsed_ms`、`turns`、`tool_calls`、`usage`、`context_tokens`、`session_turns`），长文本内联截断 24,000 字符并将完整内容保存到 `output_path`。
 
 ## 开发
 
 ```bash
 npm ci
 npm run check          # 版本号一致性 + TypeScript 检查
-npm test               # 离线测试
+npm test               # 离线测试（真实内嵌 Pi SDK + 本地 Mock SSE 服务）
 npm run validate:agy   # 使用 agy CLI 校验仓库根目录与打包插件
 npm run package:plugin # 生成可移植 ZIP 与 SHA-256
 npm run test:live -- --config /abs/path/config.json  # 消耗真实模型额度

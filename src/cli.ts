@@ -9,17 +9,17 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function usage(role: Role): string {
   if (role === "executor") {
     return [
-      "pi-for-antigravity execute [--cwd /path/to/repo] [--prompt \"...\"] [--session-id <uuid>] [--read-only] [--config /path/config.json] [--quiet]",
+      "pfa exec [--cwd /path/to/repo] [--prompt \"...\"] [--session-id <uuid>] [--read-only] [--config /path/config.json] [--quiet]",
       "",
-      "Run a delegated local pi executor and print structured JSON to stdout (progress to stderr).",
+      "Run a delegated managed Pi executor and print structured JSON to stdout (progress to stderr).",
       "--read-only restricts the run to read, grep, find, and ls (no edits or shell).",
       "If --prompt is omitted, reads the prompt from stdin.",
     ].join("\n");
   }
   return [
-    "pi-for-antigravity review [--cwd /path/to/repo] [--prompt \"...\"] [--base-ref HEAD] [--config /path/config.json] [--quiet]",
+    "pfa review [--cwd /path/to/repo] [--prompt \"...\"] [--base-ref HEAD] [--config /path/config.json] [--quiet]",
     "",
-    "Run an independent read-only pi review and print structured JSON to stdout (progress to stderr).",
+    "Run an independent read-only Pi review and print structured JSON to stdout (progress to stderr).",
     "If --prompt is omitted, reads the prompt from stdin.",
   ].join("\n");
 }
@@ -102,7 +102,7 @@ export async function runCliTask(role: Role, argv: string[]): Promise<void> {
   const onProgress = values.quiet
     ? undefined
     : (message: string) => {
-        process.stderr.write(`[pi] ${message}\n`);
+        process.stderr.write(`[pfa] ${message}\n`);
       };
 
   try {

@@ -24,10 +24,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - name: Install pi for CLI-only smoke (no credentials)
-        run: npm install --prefix build/pi-runtime --ignore-scripts --no-package-lock --no-save @earendil-works/pi-coding-agent@1.5.2
-      - name: Check real installed pi launcher
-        run: node scripts/check-pi.mjs
       - run: npm run package:plugin
       - name: Verify npm tarball contents
         run: npm pack --dry-run

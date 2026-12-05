@@ -2,18 +2,23 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { Config, RoleConfig } from "./config.js";
+import type { RoleConfig } from "./config.js";
 
 export type Role = "executor" | "reviewer";
 export interface Session {
-  id: string; role: Role; cwd: string; pi: Config["pi"]; config: RoleConfig;
+  id: string;
+  role: Role;
+  cwd: string;
+  config: RoleConfig;
 }
-export async function createSession(root: string, role: Role, cwd: string, config: Config, roleConfig: RoleConfig): Promise<Session> {
-  const session: Session = { id: randomUUID(), role, cwd, pi: config.pi, config: roleConfig };
+
+export async function createSession(root: string, role: Role, cwd: string, roleConfig: RoleConfig): Promise<Session> {
+  const session: Session = { id: randomUUID(), role, cwd, config: roleConfig };
   await mkdir(join(root, session.id), { recursive: true, mode: 0o700 });
   await writeFile(join(root, session.id, "session.json"), JSON.stringify(session, null, 2) + "\n", { mode: 0o600 });
   return session;
 }
+
 export async function restoreSession(root: string, id: string, cwd: string): Promise<Session> {
   if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new Error("Invalid session_id");
   let session: Session;
@@ -43,11 +48,17 @@ function hasTokenUsage(usage: unknown): usage is Record<string, unknown> {
   return !!usage && typeof usage === "object"
     && USAGE_FIELDS.some(field => isFiniteNonNeg((usage as Record<string, unknown>)[field]));
 }
-export async function readPiSummary(directory: string, options?: ReadSummaryOptions): Promise<PiSummary> {
-  const files = (await readdir(directory)).filter(f => f.endsWith(".jsonl")).sort();
+
+export async function findLatestSessionFile(directory: string): Promise<string | undefined> {
+  const files = (await readdir(directory).catch(() => [])).filter(f => f.endsWith(".jsonl")).sort();
   const filename = files.at(-1);
-  if (!filename) return { sessionTurns: 0, runTurns: 0, runToolCalls: 0 };
-  const summary: PiSummary = { file: join(directory, filename), sessionTurns: 0, runTurns: 0, runToolCalls: 0 };
+  return filename ? join(directory, filename) : undefined;
+}
+
+export async function readPiSummary(directory: string, options?: ReadSummaryOptions): Promise<PiSummary> {
+  const file = await findLatestSessionFile(directory);
+  if (!file) return { sessionTurns: 0, runTurns: 0, runToolCalls: 0 };
+  const summary: PiSummary = { file, sessionTurns: 0, runTurns: 0, runToolCalls: 0 };
   let inCurrentRun = !(options?.afterId && (!options.afterFile || summary.file === options.afterFile));
   let runUsage: UsageTotals | undefined;
   const input = createReadStream(summary.file!, { encoding: "utf8" });

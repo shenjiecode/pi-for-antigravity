@@ -1,7 +1,4 @@
 {
-  "pi": {
-    "command": "pi"
-  },
   "roles": {
     "executor": {
       "prompt": "Complete the delegated task and report changes, exact verification commands/results, and any remaining blockers concisely."

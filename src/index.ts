@@ -7,6 +7,14 @@ import { prepareConfig } from "./config.js";
 import { runCliTask } from "./cli.js";
 import { installPlugin, reportInstallation } from "./install.js";
 import { createServer } from "./server.js";
+import {
+  runAuthCommand,
+  runConfigCommand,
+  runEnvCommand,
+  runModelsCommand,
+  runSetupCommand,
+  runStatusCommand,
+} from "./setup-cli.js";
 import { VERSION } from "./version.js";
 
 async function runInstall(argv: string[]) {
@@ -16,7 +24,7 @@ async function runInstall(argv: string[]) {
     strict: true, allowPositionals: false,
   });
   if (values.help) {
-    console.log("pi-for-antigravity install [--target /path/to/plugin] [--config /path/to/existing-config.json]\n\nInstalls the bundled Antigravity plugin with this machine's Node executable.");
+    console.log("pfa install [--target /path/to/plugin] [--config /path/to/existing-config.json]\n\nInstalls the bundled Antigravity plugin with this machine's Node executable.");
     return;
   }
   const entry = await realpath(process.argv[1]!);
@@ -27,31 +35,59 @@ async function runInstall(argv: string[]) {
 
 async function main() {
   const command = process.argv[2];
-  if (command === "install") {
-    await runInstall(process.argv.slice(3));
-    return;
+  const rest = process.argv.slice(3);
+  switch (command) {
+    case "install":
+      await runInstall(rest);
+      return;
+    case "setup":
+      await runSetupCommand(rest);
+      return;
+    case "auth":
+      await runAuthCommand(rest);
+      return;
+    case "config":
+      await runConfigCommand(rest);
+      return;
+    case "models":
+      await runModelsCommand(rest);
+      return;
+    case "status":
+      await runStatusCommand(rest);
+      return;
+    case "env":
+      await runEnvCommand(rest);
+      return;
+    case "exec":
+    case "execute":
+      await runCliTask("executor", rest);
+      return;
+    case "review":
+      await runCliTask("reviewer", rest);
+      return;
+    default:
+      break;
   }
-  if (command === "execute") {
-    await runCliTask("executor", process.argv.slice(3));
-    return;
-  }
-  if (command === "review") {
-    await runCliTask("reviewer", process.argv.slice(3));
-    return;
-  }
+
   const { values } = parseArgs({
     options: { config: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean" } },
     strict: true, allowPositionals: false,
   });
   if (values.help) {
     console.log([
-      "pi-for-antigravity [--config /path/config.json]",
-      "pi-for-antigravity install [--target /path/to/plugin] [--config /path/config.json]",
-      "pi-for-antigravity execute [--cwd /path] [--prompt \"...\"] [--session-id <uuid>] [--read-only] [--config /path/config.json] [--quiet]",
-      "pi-for-antigravity review [--cwd /path] [--prompt \"...\"] [--base-ref HEAD] [--config /path/config.json] [--quiet]",
+      "pfa [--config /path/config.json]",
+      "pfa setup [--provider <id>] [--key <key> | --key-stdin] [--executor <model>] [--reviewer <model>]",
+      "pfa auth <set|list|remove> ...",
+      "pfa config <show|set> ...",
+      "pfa models [provider] [--all]",
+      "pfa status [--json]",
+      "pfa env",
+      "pfa install [--target /path/to/plugin] [--config /path/config.json]",
+      "pfa exec [--cwd /path] [--prompt \"...\"] [--session-id <uuid>] [--read-only] [--config /path/config.json] [--quiet]",
+      "pfa review [--cwd /path] [--prompt \"...\"] [--base-ref HEAD] [--config /path/config.json] [--quiet]",
       "",
-      "Local stdio MCP & CLI fallback: execute + optional read-only review.",
-      "Config precedence: --config, PI_FOR_ANTIGRAVITY_CONFIG, PLUGIN_DATA/config.json, platform user config.",
+      "Managed Pi SDK for Antigravity (stdio MCP + CLI fallback). Alias: pi-for-antigravity.",
+      "Config precedence: --config, PFA_CONFIG, PLUGIN_DATA/config.json (if present), user config (~/.config/pi-for-antigravity/config.json).",
     ].join("\n"));
     return;
   }
@@ -67,7 +103,7 @@ async function main() {
   process.once("SIGINT", () => { void close(); });
   process.once("SIGTERM", () => { void close(); });
   server.server.onclose = () => { void runner.close(); };
-  server.server.onerror = error => console.error("[pi-for-antigravity]", error.message);
+  server.server.onerror = error => console.error("[pfa]", error.message);
   await server.connect(transport);
 }
-main().catch(error => { console.error("[pi-for-antigravity]", error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
+main().catch(error => { console.error("[pfa]", error instanceof Error ? error.message : String(error)); process.exitCode = 1; });

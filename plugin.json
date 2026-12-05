@@ -5,7 +5,7 @@
   "version": "0.3.1",
   "license": "MIT",
   "logo": "assets/logo.png",
-  "description": "Delegate execution-heavy work and optional independent read-only code review to your local pi CLI.",
+  "description": "Delegate execution-heavy work and optional independent read-only code review to an embedded, self-managed Pi SDK.",
   "author": {
     "name": "Jay Shen",
     "url": "https://github.com/shenjiecode"
