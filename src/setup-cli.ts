@@ -6,6 +6,7 @@ import {
   maskSecret,
   primaryProviderEnvVar,
   readAuthFile,
+  readModelsFile,
   removeCustomProvider,
   removeStoredApiKey,
   setStoredApiKey,
@@ -22,7 +23,7 @@ import {
   saveConfig,
   thinkingSchema,
 } from "./config.js";
-import type { RawConfig, RoleConfig, ThinkingLevel } from "./config.js";
+import type { Config, RawConfig, RoleConfig, ThinkingLevel } from "./config.js";
 import { createManagedRuntime, resolveRoleModel } from "./runtime.js";
 
 const POPULAR_PROVIDERS = [
@@ -39,6 +40,25 @@ const POPULAR_PROVIDERS = [
   "groq",
   "xai",
 ] as const;
+
+const MAX_DISPLAY_MODELS = 20;
+const MODEL_PROBE_TIMEOUT_MS = 5000;
+
+export interface DiscoveredModel {
+  id: string;
+  name?: string;
+  reasoning?: boolean;
+  source: "sdk" | "probed";
+}
+
+export interface ModelChoiceOptions {
+  roleLabel: string;
+  provider: string;
+  models: readonly DiscoveredModel[];
+  defaultModel?: string;
+  allowCrossProvider?: boolean;
+  log?: (line: string) => void;
+}
 
 async function readStdinAll(): Promise<string> {
   let data = "";
@@ -80,14 +100,201 @@ async function promptSecret(promptText: string): Promise<string> {
           return;
         }
         if (ch === "\u007f" || ch === "\b") {
-          if (value.length > 0) value = value.slice(0, -1);
+          if (value.length > 0) {
+            value = value.slice(0, -1);
+            stdout.write("\b \b");
+          }
           continue;
         }
-        value += ch;
+        if (ch >= " ") {
+          value += ch;
+          stdout.write("*");
+        }
       }
     };
     stdin.on("data", onData);
   });
+}
+
+export async function probeOpenAiModels(
+  baseUrl: string,
+  apiKey?: string,
+  options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<DiscoveredModel[]> {
+  const trimmed = baseUrl.trim().replace(/\/+$/, "");
+  if (!trimmed) return [];
+  const endpoint = trimmed.endsWith("/models") ? trimmed : `${trimmed}/models`;
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (apiKey?.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`;
+  const doFetch = options.fetchImpl ?? fetch;
+  try {
+    const response = await doFetch(endpoint, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(options.timeoutMs ?? MODEL_PROBE_TIMEOUT_MS),
+    });
+    if (!response.ok) return [];
+    const payload = await response.json() as unknown;
+    const rawList = Array.isArray(payload)
+      ? payload
+      : (payload && typeof payload === "object" && Array.isArray((payload as { data?: unknown }).data))
+        ? (payload as { data: unknown[] }).data
+        : (payload && typeof payload === "object" && Array.isArray((payload as { models?: unknown }).models))
+          ? (payload as { models: unknown[] }).models
+          : [];
+    const seen = new Set<string>();
+    const models: DiscoveredModel[] = [];
+    for (const item of rawList) {
+      let id = "";
+      let name: string | undefined;
+      if (typeof item === "string") {
+        id = item.trim();
+      } else if (item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string") {
+        id = ((item as { id: string }).id).trim();
+        if (typeof (item as { name?: unknown }).name === "string" && (item as { name: string }).name.trim()) {
+          name = (item as { name: string }).name.trim();
+        }
+      }
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      models.push({ id, ...(name ? { name } : {}), source: "probed" });
+    }
+    return models;
+  } catch {
+    return [];
+  }
+}
+
+export async function discoverSetupModels(options: {
+  config: Config;
+  provider: string;
+  apiKey?: string;
+  customBaseUrl?: string;
+  timeoutMs?: number;
+}): Promise<DiscoveredModel[]> {
+  const { config, provider, apiKey, customBaseUrl, timeoutMs = MODEL_PROBE_TIMEOUT_MS } = options;
+  const seen = new Set<string>();
+  const combined: DiscoveredModel[] = [];
+  const add = (entry: DiscoveredModel) => {
+    if (!entry.id || seen.has(entry.id)) return;
+    seen.add(entry.id);
+    combined.push(entry);
+  };
+
+  if (customBaseUrl) {
+    const probed = await probeOpenAiModels(customBaseUrl, apiKey, { timeoutMs });
+    for (const model of probed) add(model);
+  }
+
+  const runtime = await createManagedRuntime(config);
+  try {
+    if (!customBaseUrl) {
+      await runtime.refresh({
+        allowNetwork: true,
+        providers: [provider],
+        force: true,
+        signal: AbortSignal.timeout(timeoutMs),
+      }).catch(() => undefined);
+    }
+    for (const model of runtime.getModels(provider)) {
+      add({ id: model.id, name: model.name, reasoning: model.reasoning, source: "sdk" });
+    }
+  } finally {
+    await runtime.settleCredentialWrites().catch(() => {});
+  }
+
+  if (combined.length === 0 && !customBaseUrl) {
+    const storedModels = await readModelsFile(config.agentDir);
+    const storedBaseUrl = storedModels.providers[provider]?.baseUrl;
+    if (storedBaseUrl) {
+      const probed = await probeOpenAiModels(storedBaseUrl, apiKey, { timeoutMs });
+      for (const model of probed) add(model);
+    }
+  }
+
+  return combined;
+}
+
+function buildDisplayList(
+  models: readonly DiscoveredModel[],
+  provider: string,
+  defaultModel?: string,
+): { displayed: DiscoveredModel[]; hiddenCount: number } {
+  if (models.length <= MAX_DISPLAY_MODELS) {
+    return { displayed: [...models], hiddenCount: 0 };
+  }
+  const normalizedDefault = defaultModel?.startsWith(`${provider}/`)
+    ? defaultModel.slice(provider.length + 1)
+    : defaultModel;
+  const defaultIdx = normalizedDefault ? models.findIndex(m => m.id === normalizedDefault) : -1;
+  const displayed = models.slice(0, MAX_DISPLAY_MODELS);
+  if (defaultIdx >= MAX_DISPLAY_MODELS) {
+    displayed[MAX_DISPLAY_MODELS - 1] = models[defaultIdx]!;
+  }
+  return { displayed, hiddenCount: models.length - displayed.length };
+}
+
+export async function promptModelChoice(
+  ask: (question: string) => Promise<string>,
+  options: ModelChoiceOptions,
+): Promise<string> {
+  const log = options.log ?? (line => console.log(line));
+  const { roleLabel, provider, models, defaultModel, allowCrossProvider } = options;
+
+  const askManual = async (required: boolean): Promise<string> => {
+    const hint = allowCrossProvider ? " (model ID or provider/model)" : "";
+    while (true) {
+      const answer = (await ask(`Enter ${roleLabel} model ID${hint}${defaultModel ? ` [${defaultModel}]` : ""}: `)).trim();
+      const resolved = answer || defaultModel || "";
+      if (resolved || !required) return resolved;
+      log(`${roleLabel} model ID is required.`);
+    }
+  };
+
+  if (models.length === 0) {
+    log(`\nNo models auto-detected for ${provider}; enter model ID manually.`);
+    return askManual(true);
+  }
+
+  const { displayed, hiddenCount } = buildDisplayList(models, provider, defaultModel);
+  const normalizedDefault = defaultModel?.startsWith(`${provider}/`)
+    ? defaultModel.slice(provider.length + 1)
+    : defaultModel;
+  const defaultIdx = normalizedDefault ? displayed.findIndex(m => m.id === normalizedDefault) : -1;
+  const hasCrossProviderDefault = !!(defaultModel && defaultModel.includes("/") && !defaultModel.startsWith(`${provider}/`));
+  const defaultNumber = defaultIdx >= 0 ? defaultIdx + 1 : (hasCrossProviderDefault ? undefined : 1);
+  const defaultPrompt = defaultNumber !== undefined ? String(defaultNumber) : defaultModel!;
+
+  log(`\nAvailable models for ${provider} (${models.length} detected):`);
+  displayed.forEach((m, idx) => {
+    const tag = m.reasoning ? " [reasoning]" : "";
+    log(`  ${String(idx + 1).padStart(2, " ")}. ${m.id}${tag}`);
+  });
+  if (hiddenCount > 0) {
+    log(`  ... (+${hiddenCount} more; enter 0 to type any model ID, or run "pfa models ${provider}")`);
+  }
+  log("   0. Enter model ID manually");
+
+  const crossHint = allowCrossProvider ? " / another provider" : "";
+  while (true) {
+    const raw = (await ask(`Select ${roleLabel} model number (0 to enter manually${crossHint}) [${defaultPrompt}]: `)).trim();
+    if (!raw) {
+      if (defaultNumber !== undefined) return displayed[defaultNumber - 1]!.id;
+      return defaultModel!;
+    }
+    if (raw === "0") {
+      return askManual(true);
+    }
+    if (/^-?\d+$/.test(raw)) {
+      const num = Number(raw);
+      if (num >= 1 && num <= displayed.length) {
+        return displayed[num - 1]!.id;
+      }
+      log(`Please enter a number between 0 and ${displayed.length}, or type a model ID directly.`);
+      continue;
+    }
+    return raw;
+  }
 }
 
 async function resolveConfigForWrite(explicit?: string): Promise<{ path: string; raw: RawConfig }> {
@@ -532,7 +739,16 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
     throw new Error('Interactive setup requires a TTY. Pass flags (e.g. "pfa setup --provider openai --key-stdin --executor gpt-4.1") or see "pfa setup --help".');
   }
 
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  let rl = createInterface({ input: process.stdin, output: process.stdout });
+  const ask = (question: string) => rl.question(question);
+  const askThinking = async (label: string, defaultLevel: ThinkingLevel): Promise<ThinkingLevel> => {
+    while (true) {
+      const input = (await ask(`${label} (off/minimal/low/medium/high/xhigh/max) [${defaultLevel}]: `)).trim() || defaultLevel;
+      const parsed = thinkingSchema.safeParse(input);
+      if (parsed.success) return parsed.data;
+      console.log('Invalid thinking level. Choose one of: off, minimal, low, medium, high, xhigh, max.');
+    }
+  };
   try {
     console.log("Pi for Antigravity (pfa) — Managed SDK Setup\n");
     console.log("Popular built-in providers:");
@@ -542,7 +758,7 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
     });
     console.log(`  ${POPULAR_PROVIDERS.length + 1}. custom (OpenAI-compatible endpoint)\n`);
 
-    const choice = (await rl.question("Select provider number or enter any built-in provider ID [1]: ")).trim() || "1";
+    const choice = (await ask("Select provider number or enter any built-in provider ID [1]: ")).trim() || "1";
     let provider: string;
     let isCustom = false;
     const numeric = Number(choice);
@@ -550,7 +766,7 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
       provider = POPULAR_PROVIDERS[numeric - 1]!;
     } else if (numeric === POPULAR_PROVIDERS.length + 1 || choice.toLowerCase() === "custom") {
       isCustom = true;
-      provider = (await rl.question("Custom provider ID [custom]: ")).trim() || "custom";
+      provider = (await ask("Custom provider ID [custom]: ")).trim() || "custom";
     } else {
       provider = choice;
     }
@@ -558,20 +774,23 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
     let customBaseUrl: string | undefined;
     let customApi = "openai-completions";
     if (isCustom) {
-      customBaseUrl = (await rl.question("Base URL (e.g. https://api.example.com/v1): ")).trim();
+      customBaseUrl = (await ask("Base URL (e.g. https://api.example.com/v1): ")).trim();
       if (!customBaseUrl) throw new Error("Base URL is required for custom providers.");
-      customApi = (await rl.question("API protocol [openai-completions]: ")).trim() || "openai-completions";
+      customApi = (await ask("API protocol [openai-completions]: ")).trim() || "openai-completions";
     }
 
     const storedAuth = await readAuthFile(effective.agentDir);
     const hasExisting = provider in storedAuth;
-    rl.pause();
+    // Close readline before reading secret so its TTY listener cannot echo keystrokes on Windows.
+    rl.close();
     const apiKey = await promptSecret(
       hasExisting
         ? `API key for ${provider} (press Enter to keep existing): `
         : `API key for ${provider}: `,
     );
-    rl.resume();
+    rl = createInterface({ input: process.stdin, output: process.stdout });
+    const existingKey = storedAuth[provider]?.key;
+    const activeKey = apiKey || (typeof existingKey === "string" ? existingKey : undefined);
     if (apiKey) {
       await setStoredApiKey(effective.agentDir, provider, apiKey);
     } else if (!hasExisting) {
@@ -582,38 +801,52 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
       await upsertCustomProvider(effective.agentDir, { provider, baseUrl: customBaseUrl, api: customApi });
     }
 
-    const runtime = await createManagedRuntime(await loadConfigOrDefault(path));
-    const providerModels = runtime.getModels(provider);
-    await runtime.settleCredentialWrites().catch(() => {});
+    console.log(`\nProbing available models for ${provider}...`);
+    const refreshedConfig = await loadConfigOrDefault(path);
+    const providerModels = await discoverSetupModels({
+      config: refreshedConfig,
+      provider,
+      apiKey: activeKey,
+      customBaseUrl,
+    });
 
-    if (providerModels.length > 0) {
-      console.log(`\nSample models for ${provider}: ${providerModels.slice(0, 8).map(m => m.id).join(", ")}${providerModels.length > 8 ? ` (+${providerModels.length - 8} more)` : ""}`);
-    }
     const defaultExec = raw.roles.executor.provider === provider && raw.roles.executor.model
       ? raw.roles.executor.model
-      : providerModels[0]?.id ?? "";
-    const execInput = (await rl.question(`Executor model ID${defaultExec ? ` [${defaultExec}]` : ""}: `)).trim() || defaultExec;
+      : providerModels[0]?.id;
+    const execInput = await promptModelChoice(ask, {
+      roleLabel: "executor",
+      provider,
+      models: providerModels,
+      defaultModel: defaultExec,
+    });
     if (!execInput) throw new Error("Executor model ID is required.");
-    const execThinkingDefault = raw.roles.executor.thinking ?? "high";
-    const execThinking = (await rl.question(`Executor thinking (off/minimal/low/medium/high/xhigh/max) [${execThinkingDefault}]: `)).trim() || execThinkingDefault;
+    const execThinking = await askThinking("Executor thinking", raw.roles.executor.thinking ?? "high");
 
-    const revEnabledInput = (await rl.question("Enable independent read-only reviewer? [Y/n]: ")).trim().toLowerCase();
+    const revEnabledInput = (await ask("\nEnable independent read-only reviewer? [Y/n]: ")).trim().toLowerCase();
     const reviewerEnabled = revEnabledInput !== "n" && revEnabledInput !== "no";
 
     raw.roles.executor = updateRole(raw.roles.executor, {
       modelSpec: execInput.includes("/") ? execInput : `${provider}/${execInput}`,
-      thinking: execThinking as ThinkingLevel,
+      thinking: execThinking,
     });
 
     if (!reviewerEnabled) {
       raw.roles.reviewer = { enabled: false };
     } else {
       const defaultRev = raw.roles.reviewer.enabled && raw.roles.reviewer.model
-        ? (raw.roles.reviewer.provider ? `${raw.roles.reviewer.provider}/${raw.roles.reviewer.model}` : raw.roles.reviewer.model)
-        : `${provider}/${execInput}`;
-      const revInput = (await rl.question(`Reviewer model [${defaultRev}]: `)).trim() || defaultRev;
+        ? (raw.roles.reviewer.provider && raw.roles.reviewer.provider !== provider
+            ? `${raw.roles.reviewer.provider}/${raw.roles.reviewer.model}`
+            : raw.roles.reviewer.model)
+        : (execInput.includes("/") ? execInput : execInput);
+      const revInput = await promptModelChoice(ask, {
+        roleLabel: "reviewer",
+        provider,
+        models: providerModels,
+        defaultModel: defaultRev,
+        allowCrossProvider: true,
+      });
       const revThinkingDefault = (raw.roles.reviewer.enabled && raw.roles.reviewer.thinking) || execThinking;
-      const revThinking = (await rl.question(`Reviewer thinking [${revThinkingDefault}]: `)).trim() || revThinkingDefault;
+      const revThinking = await askThinking("Reviewer thinking", revThinkingDefault);
       const base: RoleConfig = raw.roles.reviewer.enabled
         ? { provider: raw.roles.reviewer.provider, model: raw.roles.reviewer.model, thinking: raw.roles.reviewer.thinking, prompt: raw.roles.reviewer.prompt }
         : { prompt: DEFAULT_CONFIG.roles.reviewer.enabled ? DEFAULT_CONFIG.roles.reviewer.prompt : "" };
@@ -621,7 +854,7 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
         enabled: true,
         ...updateRole(base, {
           modelSpec: revInput.includes("/") ? revInput : `${provider}/${revInput}`,
-          thinking: revThinking as ThinkingLevel,
+          thinking: revThinking,
         }),
       };
     }

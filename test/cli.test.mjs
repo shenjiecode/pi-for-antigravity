@@ -6,7 +6,8 @@ import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { setStoredApiKey, upsertCustomProvider } from "../dist/auth.js";
 import { buildPlugin } from "../scripts/build-plugin.mjs";
-import { loadConfig, prepareConfig } from "../dist/config.js";
+import { loadConfig, loadConfigOrDefault, prepareConfig } from "../dist/config.js";
+import { discoverSetupModels, probeOpenAiModels, promptModelChoice } from "../dist/setup-cli.js";
 import { startMockOpenAIServer } from "./fixtures/mock-openai-server.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -272,4 +273,129 @@ test("fallback Agent Skill documents pfa commands and is excluded from bundled A
   t.after(() => rm(dir, { recursive: true, force: true }));
   const output = await buildPlugin(join(dir, "bundle"));
   await assert.rejects(access(join(output, "skills")));
+});
+
+test("setup probes custom OpenAI /models and built-in SDK models gracefully", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "pfa-probe-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const mock = await startMockOpenAIServer({ models: ["glm-fast", "glm-pro", "glm-fast"] });
+  t.after(() => mock.close());
+
+  const probed = await probeOpenAiModels(mock.baseUrl, "sk-probe-123");
+  assert.deepEqual(probed.map(m => m.id), ["glm-fast", "glm-pro"]);
+  assert.equal(mock.requests.at(-1)?.authorization, "Bearer sk-probe-123");
+
+  const failingMock = await startMockOpenAIServer({ modelsStatus: 404 });
+  t.after(() => failingMock.close());
+  assert.deepEqual(await probeOpenAiModels(failingMock.baseUrl, "sk-probe-123"), []);
+
+  const config = await loadConfigOrDefault(join(dir, "config.json"), { ...process.env, PFA_HOME: dir });
+  const customDiscovered = await discoverSetupModels({
+    config,
+    provider: "myrelay",
+    apiKey: "sk-probe-123",
+    customBaseUrl: mock.baseUrl,
+  });
+  assert.deepEqual(customDiscovered.map(m => m.id), ["glm-fast", "glm-pro"]);
+
+  const builtinDiscovered = await discoverSetupModels({
+    config,
+    provider: "zai-coding-cn",
+    timeoutMs: 1500,
+  });
+  assert.ok(builtinDiscovered.some(m => m.id === "glm-5.3-flash"), JSON.stringify(builtinDiscovered));
+  assert.ok(builtinDiscovered.some(m => m.id === "glm-5.4"), JSON.stringify(builtinDiscovered));
+});
+
+test("interactive model picker supports numbered choice, default Enter, 0 manual entry, retries, and large lists", async () => {
+  const models = [
+    { id: "glm-5.3", reasoning: true, source: "sdk" },
+    { id: "glm-5.3-flash", reasoning: true, source: "sdk" },
+    { id: "glm-5.4", reasoning: true, source: "sdk" },
+  ];
+  const makeAsker = answers => {
+    const queue = [...answers];
+    const prompts = [];
+    return {
+      prompts,
+      ask: async q => {
+        prompts.push(q);
+        return queue.shift() ?? "";
+      },
+    };
+  };
+
+  // 1) Pick by number (out-of-range retries cleanly, then accepts 2)
+  const logs1 = [];
+  const a1 = makeAsker(["99", "2"]);
+  const picked1 = await promptModelChoice(a1.ask, {
+    roleLabel: "executor",
+    provider: "zai-coding-cn",
+    models,
+    defaultModel: "glm-5.3",
+    log: line => logs1.push(line),
+  });
+  assert.equal(picked1, "glm-5.3-flash");
+  assert.ok(logs1.some(l => l.includes("0. Enter model ID manually")));
+  assert.ok(logs1.some(l => l.includes("between 0 and 3")));
+
+  // 2) Press Enter selects the default number's model
+  const a2 = makeAsker([""]);
+  const picked2 = await promptModelChoice(a2.ask, {
+    roleLabel: "reviewer",
+    provider: "zai-coding-cn",
+    models,
+    defaultModel: "glm-5.4",
+    allowCrossProvider: true,
+    log: () => {},
+  });
+  assert.equal(picked2, "glm-5.4");
+  assert.match(a2.prompts[0], /\[3\]/);
+
+  // 3) Choose 0 to enter manual / cross-provider model ID
+  const a3 = makeAsker(["0", "openai/gpt-4.1"]);
+  const picked3 = await promptModelChoice(a3.ask, {
+    roleLabel: "reviewer",
+    provider: "zai-coding-cn",
+    models,
+    defaultModel: "glm-5.3-flash",
+    allowCrossProvider: true,
+    log: () => {},
+  });
+  assert.equal(picked3, "openai/gpt-4.1");
+  assert.equal(a3.prompts.length, 2);
+
+  // 4) Direct model ID entry still works without typing 0 first
+  const a4 = makeAsker(["custom-model-v2"]);
+  const picked4 = await promptModelChoice(a4.ask, {
+    roleLabel: "executor",
+    provider: "zai-coding-cn",
+    models,
+    log: () => {},
+  });
+  assert.equal(picked4, "custom-model-v2");
+
+  // 5) Empty discovered list falls straight back to manual input
+  const a5 = makeAsker(["my-relay-model"]);
+  const picked5 = await promptModelChoice(a5.ask, {
+    roleLabel: "executor",
+    provider: "custom",
+    models: [],
+    log: () => {},
+  });
+  assert.equal(picked5, "my-relay-model");
+
+  // 6) Large catalog (> 20 models) pins default model into displayed list and notes remaining count
+  const manyModels = Array.from({ length: 25 }, (_, i) => ({ id: `model-${i + 1}`, source: "sdk" }));
+  const logs6 = [];
+  const a6 = makeAsker([""]);
+  const picked6 = await promptModelChoice(a6.ask, {
+    roleLabel: "executor",
+    provider: "openrouter",
+    models: manyModels,
+    defaultModel: "model-24",
+    log: line => logs6.push(line),
+  });
+  assert.equal(picked6, "model-24");
+  assert.ok(logs6.some(l => l.includes("+5 more")));
 });

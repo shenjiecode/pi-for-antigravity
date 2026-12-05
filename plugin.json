@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "pi-for-antigravity",
   "displayName": "Pi for Antigravity",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "MIT",
   "logo": "assets/logo.png",
   "description": "Delegate execution-heavy work and optional independent read-only code review to an embedded, self-managed Pi SDK.",
