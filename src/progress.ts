@@ -1,22 +1,7 @@
-import { open, readdir, stat } from "node:fs/promises";
-import { isAbsolute, join, relative } from "node:path";
-import { StringDecoder } from "node:string_decoder";
+import { isAbsolute, relative } from "node:path";
+import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 
 export type ProgressSink = (message: string) => void | Promise<void>;
-
-export interface SessionProgressOptions {
-  directory: string;
-  cwd: string;
-  emit: ProgressSink;
-  initialModel?: string;
-  pollMs?: number;
-}
-
-interface FileState {
-  offset: number;
-  decoder: StringDecoder;
-  pending: string;
-}
 
 function compact(value: string, max = 140): string {
   const normalized = value.replace(/\s+/g, " ").trim();
@@ -96,157 +81,56 @@ function extractText(content: unknown): string {
   return parts.join(" ");
 }
 
-export class SessionProgressTracker {
-  private readonly files = new Map<string, FileState>();
-  private readonly pollMs: number;
-  private timer: NodeJS.Timeout | undefined;
-  private inflight: Promise<void> | undefined;
-  private stopped = false;
-  private reportedModel: string | undefined;
-  private _toolCalls = 0;
+export interface SessionProgressTracker {
+  readonly toolCalls: number;
+  handleEvent(event: AgentSessionEvent): void;
+}
 
-  constructor(private readonly options: SessionProgressOptions) {
-    this.pollMs = options.pollMs ?? 250;
-    this.reportedModel = options.initialModel;
-  }
+export function createSessionProgressTracker(options: {
+  cwd: string;
+  emit?: ProgressSink;
+  initialModel?: string;
+}): SessionProgressTracker {
+  let reportedModel = options.initialModel;
+  let toolCalls = 0;
 
-  get toolCalls(): number {
-    return this._toolCalls;
-  }
-
-  async prepare(): Promise<void> {
-    const names = (await readdir(this.options.directory).catch(() => [])).filter(name => name.endsWith(".jsonl"));
-    for (const name of names) {
-      const fullPath = join(this.options.directory, name);
-      const info = await stat(fullPath).catch(() => undefined);
-      if (info) {
-        this.files.set(fullPath, { offset: info.size, decoder: new StringDecoder("utf8"), pending: "" });
-      }
-    }
-  }
-
-  start(): void {
-    if (this.stopped) return;
-    this.schedule();
-  }
-
-  async stop(): Promise<void> {
-    this.stopped = true;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = undefined;
-    }
-    if (this.inflight) await this.inflight;
-    await this.poll(true);
-  }
-
-  private schedule(): void {
-    if (this.stopped) return;
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.inflight = this.poll(false).finally(() => {
-        this.inflight = undefined;
-        this.schedule();
-      });
-    }, this.pollMs);
-    this.timer.unref?.();
-  }
-
-  private async poll(flush: boolean): Promise<void> {
-    const names = (await readdir(this.options.directory).catch(() => [])).filter(name => name.endsWith(".jsonl")).sort();
-    for (const name of names) {
-      const fullPath = join(this.options.directory, name);
-      let state = this.files.get(fullPath);
-      if (!state) {
-        state = { offset: 0, decoder: new StringDecoder("utf8"), pending: "" };
-        this.files.set(fullPath, state);
-      }
-      const info = await stat(fullPath).catch(() => undefined);
-      if (info && info.size > state.offset) {
-        await this.readRange(fullPath, state, info.size - state.offset);
-      }
-      if (flush) {
-        state.pending += state.decoder.end();
-        if (state.pending.trim()) {
-          this.consumeLine(state.pending);
-          state.pending = "";
-        }
-      }
-    }
-  }
-
-  private async readRange(fullPath: string, state: FileState, length: number): Promise<void> {
-    let handle;
-    try {
-      handle = await open(fullPath, "r");
-      const buffer = Buffer.allocUnsafe(Math.min(length, 256 * 1024));
-      let remaining = length;
-      while (remaining > 0) {
-        const chunkLength = Math.min(remaining, buffer.length);
-        const { bytesRead } = await handle.read(buffer, 0, chunkLength, state.offset);
-        if (bytesRead <= 0) break;
-        state.offset += bytesRead;
-        remaining -= bytesRead;
-        state.pending += state.decoder.write(buffer.subarray(0, bytesRead));
-        let newline;
-        while ((newline = state.pending.indexOf("\n")) >= 0) {
-          this.consumeLine(state.pending.slice(0, newline));
-          state.pending = state.pending.slice(newline + 1);
-        }
-      }
-    } catch {
-      // Ignore transient read errors while pi is writing or pruning.
-    } finally {
-      await handle?.close().catch(() => {});
-    }
-  }
-
-  private consumeLine(line: string): void {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-    let entry: Record<string, unknown>;
-    try {
-      entry = JSON.parse(trimmed) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-    if (entry.type === "model_change") {
-      const provider = typeof entry.provider === "string" ? entry.provider : "";
-      const modelId = typeof entry.modelId === "string" ? entry.modelId : "";
-      const label = provider && modelId ? `${provider}/${modelId}` : modelId;
-      if (label && label !== this.reportedModel) {
-        this.reportedModel = label;
-        this.safeEmit(`Model: ${label}`);
-      }
-      return;
-    }
-    if (entry.type !== "message" || !entry.message || typeof entry.message !== "object") return;
-    const message = entry.message as Record<string, unknown>;
-    if (message.role === "assistant" && Array.isArray(message.content)) {
-      for (const block of message.content) {
-        if (!block || typeof block !== "object") continue;
-        const item = block as Record<string, unknown>;
-        if (item.type === "toolCall") {
-          this._toolCalls += 1;
-          this.safeEmit(formatToolCall(item.name, item.arguments, this.options.cwd));
-        }
-      }
-      return;
-    }
-    if (message.role === "toolResult" && message.isError === true) {
-      const tool = typeof message.toolName === "string" && message.toolName.trim() ? message.toolName.trim() : "tool";
-      const snippet = compact(extractText(message.content), 120);
-      this.safeEmit(snippet ? `Tool error (${tool}): ${snippet}` : `Tool error (${tool})`);
-    }
-  }
-
-  private safeEmit(message: string): void {
+  const safeEmit = (message: string) => {
+    if (!options.emit) return;
     const clean = compact(message, 180);
     if (!clean) return;
     try {
-      void Promise.resolve(this.options.emit(clean)).catch(() => {});
+      void Promise.resolve(options.emit(clean)).catch(() => {});
     } catch {
       // Never let progress notification failures disrupt pi execution.
     }
-  }
+  };
+
+  return {
+    get toolCalls() {
+      return toolCalls;
+    },
+    handleEvent(event: AgentSessionEvent) {
+      if (event.type === "entry_appended" && event.entry.type === "model_change") {
+        const provider = typeof event.entry.provider === "string" ? event.entry.provider : "";
+        const modelId = typeof event.entry.modelId === "string" ? event.entry.modelId : "";
+        const label = provider && modelId ? `${provider}/${modelId}` : modelId;
+        if (label && label !== reportedModel) {
+          reportedModel = label;
+          safeEmit(`Model: ${label}`);
+        }
+        return;
+      }
+      if (event.type === "tool_execution_start") {
+        toolCalls += 1;
+        safeEmit(formatToolCall(event.toolName, event.args, options.cwd));
+        return;
+      }
+      if (event.type === "tool_execution_end" && event.isError) {
+        const tool = typeof event.toolName === "string" && event.toolName.trim() ? event.toolName.trim() : "tool";
+        const content = event.result && typeof event.result === "object" ? (event.result as { content?: unknown }).content : event.result;
+        const snippet = compact(extractText(content), 120);
+        safeEmit(snippet ? `Tool error (${tool}): ${snippet}` : `Tool error (${tool})`);
+      }
+    },
+  };
 }

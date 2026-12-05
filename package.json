@@ -1,7 +1,7 @@
 {
   "name": "pi-for-antigravity",
-  "version": "0.3.1",
-  "description": "Local stdio MCP and Antigravity plugin for delegating execution and optional read-only review to your local pi CLI.",
+  "version": "1.0.0",
+  "description": "Managed Pi SDK, stdio MCP, and Antigravity plugin (pfa) for delegating execution and optional read-only review.",
   "license": "MIT",
   "author": "Jay Shen <https://github.com/shenjiecode>",
   "homepage": "https://github.com/shenjiecode/pi-for-antigravity#readme",
@@ -25,6 +25,7 @@
   },
   "type": "module",
   "bin": {
+    "pfa": "dist/index.js",
     "pi-for-antigravity": "dist/index.js"
   },
   "files": [
@@ -41,10 +42,15 @@
   },
   "scripts": {
     "build": "tsc",
-    "check": "npm run check:version && tsc --noEmit",
+    "typecheck": "tsc --noEmit",
     "check:version": "node scripts/check-version.mjs",
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:package": "node scripts/check-package.mjs",
+    "check": "npm run check:version && npm run typecheck && npm run check:architecture && npm run check:docs && npm run build && npm run build:plugin && npm run check:package",
+    "audit:production": "npm audit --omit=dev --audit-level=high",
     "version": "node scripts/sync-version.mjs",
-    "prepack": "npm run check && npm run build && npm run build:plugin",
+    "prepack": "npm run check:version && npm run typecheck && npm run build && npm run build:plugin",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:live": "npm run build && node scripts/smoke.mjs",
     "build:plugin": "node scripts/build-plugin.mjs",
@@ -54,6 +60,7 @@
     "package:plugin": "node scripts/package-plugin.mjs"
   },
   "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "4.6.7"
   },

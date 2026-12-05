@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo.png" alt="Pi for Antigravity logo" width="112" height="112">
-  <h1>Pi for Antigravity</h1>
-  <p>Unofficial Antigravity App / CLI plugin and local stdio MCP bridging Antigravity to your existing local <code>pi</code> CLI.</p>
+  <h1>Pi for Antigravity (<code>pfa</code>)</h1>
+  <p>Antigravity plugin, stdio MCP, and CLI with an embedded, self-managed Pi SDK—no external <code>pi</code> CLI setup required.</p>
   <p>
     <a href="https://www.npmjs.com/package/pi-for-antigravity"><img src="https://img.shields.io/npm/v/pi-for-antigravity" alt="npm version"></a>
     <a href="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml"><img src="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
@@ -10,15 +10,17 @@
   <p><a href="README.md">English</a> · <a href="zh.md">简体中文</a></p>
 </div>
 
-Offload multi-turn repo scans, multi-file edits, and test loops to faster or cheaper local `pi` models—trading a little latency to keep your main Antigravity model's context clean and save quota.
+Offload multi-turn repo scans, multi-file edits, and test loops to faster or cheaper Pi-supported models—trading a little latency to keep your main Antigravity model's context clean and save quota.
 
-- **`execute`** — delegate broad codebase search, multi-file edits/refactors, tests, and log analysis to `pi`.
-- **`review`** — optional, fresh, read-only code review of working-tree changes against a Git baseline (default `HEAD`) plus untracked files.
+- **`execute` (`pfa exec`)** — delegate broad codebase search, multi-file edits/refactors, tests, and log analysis to the embedded Pi SDK.
+- **`review` (`pfa review`)** — optional, fresh, read-only code review of working-tree changes against a Git baseline (default `HEAD`) plus untracked files.
 
 The main agent keeps planning, coordination, native tools/Browser, and final judgment.
 
 ```text
-Antigravity → local stdio MCP → local pi CLI → your configured model provider
+Local Antigravity App/CLI  → Plugin (stdio MCP) ─┐
+                                                 ├─▶ Managed Pi SDK (pfa) → Your API Key Provider
+Antigravity Web / Remote   → Skill + Rules + CLI ┘
 ```
 
 ## Real-world example
@@ -39,52 +41,73 @@ Numbers from a single 46-file, 3,500+ line full-stack refactor (not a standardiz
 ## Requirements
 
 - **Node.js >= 22.19**
-- A working, authenticated local **`pi`** CLI (tested with `pi 1.5.2`). Verify `pi --version` and a normal prompt before installing.
-- **Git** for Git-based reviews (on Windows, Git for Windows also provides Git Bash for `pi`).
+- **Git** for Git-based reviews
+- An **API key** for any Pi-supported provider (40+ built-in providers such as Z.AI, OpenRouter, OpenAI, Anthropic, Google Gemini, DeepSeek, Kimi, MiniMax, Qwen, or any custom OpenAI-compatible endpoint). **No separate `pi` CLI install is needed.**
 
-## Install
+## Quick Start (Local Antigravity App / CLI)
 
-### Option 1: npm one-liner (Recommended — Antigravity App & CLI)
-
-```bash
-npx -y pi-for-antigravity install
-```
-
-Installs a self-contained copy (`server.cjs`) pinned to your local Node executable into `~/.gemini/config/plugins/pi-for-antigravity/` (Windows: `%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`) for fast startup and offline use. Supports `--config /abs/path/config.json` and `--target /abs/path/plugin-dir`.
-
-### Option 2: Official Antigravity CLI (`agy`)
+### 1. Install `pfa` and the Antigravity plugin
 
 ```bash
-agy plugin install https://github.com/shenjiecode/pi-for-antigravity
+npm i -g pi-for-antigravity
+pfa install
+pfa setup
 ```
 
-Installs directly from GitHub and launches the MCP server via `npx -y pi-for-antigravity@<version>`.
+- `pfa install` installs a self-contained plugin bundle (`server.mjs`) pinned to your local Node executable into `~/.gemini/config/plugins/pi-for-antigravity/` (Windows: `%USERPROFILE%\.gemini\config\plugins\pi-for-antigravity\`).
+- `pfa setup` runs a one-time interactive wizard to save your API key and choose default `executor` / `reviewer` models. Credentials live in `pfa`'s own isolated store (`~/.config/pi-for-antigravity/pi/auth.json`; Windows: `%APPDATA%\pi-for-antigravity\pi\auth.json`), completely independent of any external `~/.pi/agent` directory.
+- **Shared once locally**: both the Antigravity MCP plugin and the terminal `pfa` CLI share the same managed store, surviving plugin updates and restarts. If your shell already exports a provider API key env var (for example `ZAI_CODING_CN_API_KEY` or `OPENAI_API_KEY`), `pfa` picks it up automatically without needing `pfa setup`.
 
-### Option 3: GitHub Release ZIP (offline / no npm)
+Other local install options:
+- **Zero global install**: `npx -y pi-for-antigravity install`
+- **Official Antigravity CLI (`agy`)**: `agy plugin install https://github.com/shenjiecode/pi-for-antigravity`
+- **Offline Release ZIP**: download `pi-for-antigravity-<version>.zip` from [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases), extract, and run `node ./install.cjs`
 
-Download `pi-for-antigravity-<version>.zip` from [Releases](https://github.com/shenjiecode/pi-for-antigravity/releases), extract it, enter `pi-for-antigravity/`, and run:
+Restart Antigravity App and check **Customizations → Installed**.
 
-```bash
-node ./install.cjs
-```
+## Antigravity Web / Remote Agents
 
-Restart Antigravity App and check **Customizations → Installed**. Update by re-running the installer; personal config is preserved. Disable or uninstall via **Customizations → Installed** or `agy plugin disable|uninstall pi-for-antigravity`.
+Remote Agents run in fresh cloud Linux VMs (Node.js 22 preinstalled) where local stdio MCP plugins are not carried over. Because `pfa` embeds the Pi SDK and supports pure environment-variable auth, you can configure it once globally for all remote projects:
 
-## Configuration
+1. **Global Environment Variables (one-time)**: locally run `pfa env` and paste the `.env` output into Antigravity Web **Settings → Environment → Environment variables**:
+   ```env
+   ZAI_CODING_CN_API_KEY=your-api-key
+   PFA_EXECUTOR_MODEL=zai-coding-cn/glm-5.3-flash
+   PFA_EXECUTOR_THINKING=high
+   PFA_REVIEWER_MODEL=zai-coding-cn/glm-5.4
+   PFA_REVIEWER_THINKING=high
+   ```
+   *(For custom OpenAI-compatible relays, set `PFA_BASE_URL`, `PFA_API_KEY`, and `PFA_EXECUTOR_MODEL=custom/<model-id>`.)*
+2. **Global Skill & Rule (one-time)**:
+   - Upload `skills/pi-delegation/` under **Customizations → Skills → + Add Skill** (fallback CLI runbook).
+   - Optionally add [rules/pi-delegation.md](rules/pi-delegation.md) under **Customizations → Rules** so the main agent proactively delegates bulk repo work in every remote project.
+3. **Optional per-project fast startup**: in **Project Settings → Environment → Setup script** (or `.agents/environment.json`), add:
+   ```bash
+   npm i -g pi-for-antigravity
+   ```
+   If omitted, the skill automatically falls back to `npx -y -p pi-for-antigravity pfa`.
 
-In plugin mode, configuration and state live in the host-provided `PLUGIN_DATA` directory:
+## CLI Commands (`pfa`)
 
-- `${PLUGIN_DATA}/config.json` — auto-created on first MCP start from `config.example.json`; it works out of the box with your local `pi` default model.
-- `${PLUGIN_DATA}/state/` — session metadata and per-run logs (old runs >7d/50 and inactive sessions >30d/100 are pruned automatically).
+| Command | Purpose |
+| --- | --- |
+| `pfa setup` | One-time interactive (or flag-driven) API key + role model setup |
+| `pfa auth set\|list\|remove` | Manage API keys in `pfa`'s isolated store (supports `--key-stdin`, `--base-url`) |
+| `pfa config show\|set` | Inspect or update `executor` / `reviewer` model, thinking level, and enabled state |
+| `pfa models [provider] [--all]` | List authenticated models (or all built-in models with `--all`) |
+| `pfa status [--json]` | Verify active config path, masked credentials, and resolved models |
+| `pfa env` | Print pasteable `.env` lines for Antigravity Web **Settings → Environment** |
+| `pfa install` | Install/update the bundled Antigravity plugin |
+| `pfa exec` (alias `execute`) | Run delegated execution from CLI (JSON `stdout`, live `[pfa]` progress on `stderr`) |
+| `pfa review` | Run independent read-only Git review from CLI |
+| `pfa` | Start stdio MCP server (exposes only `execute` and optional `review`) |
 
-Find the active config path in MCP initialization instructions, startup stderr, or the `config_path` tool result field.
+## Configuration & Environment Overrides
 
-Per role, `provider`, `model`, and `thinking` are optional: omit them (as `config.example.json` does) to run with your local `pi` default model. Setting `provider` also requires `model`. The snippet below is an explicit per-role override example:
+Configuration is stored in `~/.config/pi-for-antigravity/config.json` (Windows: `%APPDATA%\pi-for-antigravity\config.json`), overridable via `--config`, `PFA_CONFIG`, or `PFA_HOME`.
 
 ```json
 {
-  "pi": { "command": "pi" },
-  "stateDir": "./state",
   "roles": {
     "executor": {
       "provider": "zai-coding-cn",
@@ -101,38 +124,31 @@ Per role, `provider`, `model`, and `thinking` are optional: omit them (as `confi
 }
 ```
 
-- `pi.command`: command name, native executable, or `.js`/`.mjs`/`.cjs` entry. `pi.agentDir` optionally overrides `PI_CODING_AGENT_DIR`.
-- `roles.<name>`: optional `provider`, `model`, `thinking` (`off` | `minimal` | `low` | `medium` | `high` | `xhigh` | `max`), and `prompt`. Set `"reviewer": { "enabled": false }` and reconnect MCP to hide `review`.
-- New calls reload config; resumed executor sessions keep their saved settings.
-- Config precedence: `--config` → `PI_FOR_ANTIGRAVITY_CONFIG` → `${PLUGIN_DATA}/config.json` → standalone default (`~/.config/pi-for-antigravity/config.json` on Linux/macOS; `%APPDATA%\pi-for-antigravity\config.json` on Windows; XDG overrides supported). Relative paths resolve from the config file's directory.
-- **Windows `pi` lookup**: checks `PATH`, `%USERPROFILE%\.pi\agent\bin`, `%APPDATA%\npm`, and Node's directory. Managed `pi-launcher.js` and npm `pi.cmd` shims launch their JS entry directly under Node without `cmd.exe`.
+- **Environment variables always override file config** (ideal for remote VMs and CI):
+  - API keys: any built-in Pi provider variable (`ZAI_CODING_CN_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, etc.) or `PFA_BASE_URL` + `PFA_API_KEY` (+ optional `PFA_PROVIDER`, `PFA_API`).
+  - Role overrides: `PFA_EXECUTOR_MODEL` (`provider/model`), `PFA_EXECUTOR_THINKING`, `PFA_REVIEWER_MODEL`, `PFA_REVIEWER_THINKING`, `PFA_REVIEWER_ENABLED` (`true`/`false`).
+- **Storage layout**:
+  - Credentials & custom endpoints: `<configDir>/pi/auth.json` and `<configDir>/pi/models.json` (`0600`), completely isolated from external `~/.pi/agent`.
+  - Runtime state (`sessions/` and `runs/`): `${PLUGIN_DATA}/state` in plugin mode, or platform state dir standalone (old runs >7d/50 and inactive sessions >30d/100 are pruned automatically).
+- New calls reload config and credentials; resumed executor sessions keep their saved model settings.
 
-## Tools & scope
+## Tools & Scope
 
-| Tool | Args | Behavior |
+| MCP Tool | Args | Behavior |
 | --- | --- | --- |
-| `execute` | `prompt`, absolute `cwd`, optional `session_id`, optional `read_only` | Full builtin tools by default (`read_only: true` restricts a call to `read,grep,find,ls` with no edits/shell); concurrent sessions share `cwd` (same session rejects overlap). |
-| `review` | `prompt`, absolute `cwd`, optional `base_ref` | Fresh context; read-only tools (`read,grep,find,ls`); includes diff summary (with lockfile churn omitted from the main diff file) and untracked files. |
+| `execute` | `prompt`, absolute `cwd`, optional `session_id`, optional `read_only` | Full builtin tools (`read,bash,edit,write,grep,find,ls`) by default; `read_only: true` restricts a call to `read,grep,find,ls` (no edits/shell). Concurrent sessions share `cwd` (same session rejects overlap). |
+| `review` | `prompt`, absolute `cwd`, optional `base_ref` | Fresh context; read-only tools (`read,grep,find,ls`); includes diff summary (lockfile churn omitted from the main diff file) and untracked files. |
 
-- Both roles run `pi --print --no-extensions --no-mcp --no-skills --no-prompt-templates --no-themes` for an isolated runtime (provider-extension-only models are unsupported).
-- Results include a compact `stats` object (`elapsed_ms`, `turns`, `tool_calls`, plus `usage`, `context_tokens`, and `session_turns` when available) so the main agent can spot session context growth and decide when to start fresh. Long text truncates at 24,000 chars inline; full text is saved at `output_path`.
-- Antigravity registers the server as `pi-for-antigravity_pi` with eager loading and host background execution. In headless `agy`, allow tools explicitly via `--settings '{"permissions":{"allow":["mcp(pi-for-antigravity_pi/review)"]}}'`.
-- Scope limits: no bundled `pi`/SDK, no credential/account management, no workflow/retry loops, and no remote/WSL bridge.
-
-## Standalone MCP, CLI fallback & Agent Skill
-
-Other coding agents (Claude Code, Cursor, Codex, etc.) can connect via stdio MCP or use the bundled Agent Skill as a zero-MCP CLI fallback:
-
-- **Agent Skill (CLI fallback)**: install [skills/pi-delegation/SKILL.md](skills/pi-delegation/SKILL.md) (for example `npx skills add shenjiecode/pi-for-antigravity`)—uses MCP tools when present and falls back to the CLI subcommands below when MCP is not configured.
-- **Direct CLI**: `npx -y pi-for-antigravity execute --cwd /abs/path` (optional `--session-id <uuid>`, `--read-only`) or `review --cwd /abs/path` (optional `--base-ref HEAD`). Pass `--prompt "..."` or pipe the prompt via stdin; outputs structured JSON on `stdout` and live progress on `stderr` (`--quiet` suppresses progress).
-- **Standalone stdio MCP**: launch `npx -y pi-for-antigravity --config /abs/path/config.json`.
+- MCP keeps a minimal tool surface (`execute` + optional `review` only; configuration stays out of MCP).
+- Sessions run completely isolated inside the embedded Pi SDK (`noExtensions`, `noSkills`, `noPromptTemplates`, `noThemes`) with direct real-time `notifications/progress` streaming and `stats` (`elapsed_ms`, `turns`, `tool_calls`, `usage`, `context_tokens`, `session_turns`). Long output truncates at 24,000 chars inline with full text saved at `output_path`.
 
 ## Development
 
 ```bash
 npm ci
-npm run check          # version sync + TypeScript check
-npm test               # offline test suite
+npm run check          # version sync, typecheck, architecture, docs, build, bundle, npm pack manifest
+npm test               # offline test suite (real embedded Pi SDK + E2E scenarios against local mock SSE server)
+npm run audit:production # fail on high/critical runtime dependency advisories
 npm run validate:agy   # validate repo root and bundled plugin via agy CLI
 npm run package:plugin # build portable ZIP + SHA-256
 npm run test:live -- --config /abs/path/config.json  # calls real models
