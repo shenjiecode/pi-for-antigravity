@@ -27,9 +27,10 @@ function writeSseChunk(res, payload) {
   res.write("data: " + JSON.stringify(payload) + "\n\n");
 }
 
-export async function startMockOpenAIServer() {
+export async function startMockOpenAIServer(options = {}) {
   const requests = [];
   const activeResponses = new Set();
+  const advertisedModels = Array.isArray(options.models) ? options.models : ["worker", "reviewer", "worker-fast"];
 
   const server = http.createServer((req, res) => {
     let raw = "";
@@ -39,6 +40,20 @@ export async function startMockOpenAIServer() {
       activeResponses.add(res);
       res.on("close", () => activeResponses.delete(res));
       try {
+        if (req.method === "GET" && req.url && req.url.replace(/\?.*$/, "").endsWith("/models")) {
+          requests.push({ method: req.method, url: req.url, authorization: req.headers.authorization, body: null });
+          if (options.modelsStatus && options.modelsStatus !== 200) {
+            res.writeHead(options.modelsStatus, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: { message: "models endpoint unavailable" } }));
+            return;
+          }
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({
+            object: "list",
+            data: advertisedModels.map(id => ({ id, object: "model" })),
+          }));
+          return;
+        }
         const body = raw ? JSON.parse(raw) : {};
         requests.push({ method: req.method, url: req.url, authorization: req.headers.authorization, body });
 
