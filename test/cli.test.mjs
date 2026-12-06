@@ -4,10 +4,12 @@ import { access, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
+import { PassThrough } from "node:stream";
 import { setStoredApiKey, upsertCustomProvider } from "../dist/auth.js";
 import { buildPlugin } from "../scripts/build-plugin.mjs";
 import { loadConfig, loadConfigOrDefault, prepareConfig } from "../dist/config.js";
 import {
+  createTtyPrompter,
   discoverModelThinkingLevels,
   discoverSetupModels,
   probeOpenAiModels,
@@ -495,4 +497,39 @@ test("setup detects per-model supported thinking levels and makes thinking optio
   });
   assert.equal(resCustom, undefined);
   assert.match(askCustom.prompts[0], /\[0\]/);
+});
+
+test("TTY prompter hides secret input without breaking subsequent interactive prompts", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  input.isTTY = true;
+  output.isTTY = true;
+  output.columns = 120;
+  output.rows = 40;
+  let captured = "";
+  output.on("data", chunk => { captured += chunk.toString("utf8"); });
+
+  const prompter = createTtyPrompter({ input, output });
+  try {
+    const p1 = prompter.ask("Provider [1]: ");
+    input.write("1\r");
+    assert.equal(await p1, "1");
+
+    const secret = "sk-top-secret-key-987654";
+    const p2 = prompter.askSecret("API key (input hidden): ");
+    input.write(secret + "\r");
+    assert.equal(await p2, secret);
+    assert.equal(captured.includes(secret), false, "Secret must never be echoed to output");
+
+    const p3 = prompter.ask("Executor model [1]: ");
+    input.write("2\r");
+    assert.equal(await p3, "2");
+
+    const p4 = prompter.ask("Thinking [2]: ");
+    input.write("3\r");
+    assert.equal(await p4, "3");
+    assert.match(captured, /Executor model \[1\]: .*2/);
+  } finally {
+    prompter.close();
+  }
 });
