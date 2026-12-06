@@ -1,10 +1,11 @@
 ---
 name: pi-delegation
 description: >-
-  Delegate multi-turn codebase search, multi-file edits, test loops, and optional
-  read-only Git reviews via pfa (pi-for-antigravity's embedded Pi SDK). Use in
-  Antigravity Web / Remote Agents, when MCP tools are unavailable, or from other
-  coding agents such as Claude Code, Cursor, or Codex.
+  ALWAYS consult this skill before starting multi-turn codebase searches (~3+ tool turns),
+  unfamiliar repo exploration, multi-file edits/refactors, test/debug loops, or optional
+  read-only Git reviews inside any code repository—especially in Antigravity Web / Remote
+  Agents or when MCP tools are unavailable. Offloads bulk repo work via pfa
+  (pi-for-antigravity's embedded Pi SDK). Skip for non-code chats or quick 1-2 turn edits.
 ---
 
 # Pi Delegation (MCP & `pfa` CLI Fallback)

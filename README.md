@@ -65,6 +65,13 @@ Other local install options:
 
 Restart Antigravity App and check **Customizations → Installed**.
 
+To **update locally** later (keeps your existing API keys and model config—no re-setup needed):
+```bash
+npm i -g pi-for-antigravity@latest
+pfa install
+```
+Then restart Antigravity App.
+
 ## Antigravity Web / Remote Agents
 
 Remote Agents run in fresh cloud Linux VMs (Node.js 22 preinstalled) where local stdio MCP plugins are not carried over. Because `pfa` embeds the Pi SDK and supports pure environment-variable auth, you can configure it once globally for all remote projects:
@@ -77,10 +84,10 @@ Remote Agents run in fresh cloud Linux VMs (Node.js 22 preinstalled) where local
    PFA_REVIEWER_MODEL=zai-coding-cn/glm-5.4
    PFA_REVIEWER_THINKING=high
    ```
-   *(For custom OpenAI-compatible relays, set `PFA_BASE_URL`, `PFA_API_KEY`, and `PFA_EXECUTOR_MODEL=custom/<model-id>`.)*
-2. **Global Skill & Rule (one-time)**:
-   - Upload `skills/pi-delegation/` under **Customizations → Skills → + Add Skill** (fallback CLI runbook).
-   - Optionally add [rules/pi-delegation.md](rules/pi-delegation.md) under **Customizations → Rules** so the main agent proactively delegates bulk repo work in every remote project.
+   *(For custom OpenAI-compatible relays, set `PFA_BASE_URL`, `PFA_API_KEY`, and `PFA_EXECUTOR_MODEL=custom/<model-id>`. If outbound network restrictions are enabled, allow your provider's API host—e.g. `open.bigmodel.cn` for `zai-coding-cn`—and `registry.npmjs.org`.)*
+2. **Global Skill (one-time)**:
+   - Under **Customizations → Skills & Rules → `+`**, upload `skills/pi-delegation/` (containing `SKILL.md`).
+   - *(Note: Web's `+` uploader accepts Skill folders with `SKILL.md`; if you also want an always-on rule in a specific repo, copy [rules/pi-delegation.md](rules/pi-delegation.md) into `.agents/rules/pi-delegation.md`—it is dual-mode and safe alongside the local plugin.)*
 3. **Optional per-project fast startup**: in **Project Settings → Environment → Setup script** (or `.agents/environment.json`), add:
    ```bash
    npm i -g pi-for-antigravity

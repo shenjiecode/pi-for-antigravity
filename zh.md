@@ -65,6 +65,13 @@ pfa setup
 
 重启 Antigravity App，在 **Customizations → Installed** 确认已启用即可。
 
+**本地平时更新**（保留已有 API Key 与模型配置，无需重新 `pfa setup`）：
+```bash
+npm i -g pi-for-antigravity@latest
+pfa install
+```
+然后重启 Antigravity App 即可生效。
+
 ## Antigravity 网页端 / 远程项目（Remote Agents）
 
 Antigravity 网页端运行在每次新对话重建的云端 Linux VM（自带 Node.js 22），本地 stdio 插件不会同步到云端。借助内嵌 Pi SDK + 纯环境变量授权，只需做一次全局配置即可在所有远程项目中使用：
@@ -77,10 +84,10 @@ Antigravity 网页端运行在每次新对话重建的云端 Linux VM（自带 N
    PFA_REVIEWER_MODEL=zai-coding-cn/glm-5.4
    PFA_REVIEWER_THINKING=high
    ```
-   *（若使用自定义 OpenAI 兼容中转站，配置 `PFA_BASE_URL`、`PFA_API_KEY` 和 `PFA_EXECUTOR_MODEL=custom/<模型名>` 即可。）*
-2. **全局 Skill 与 Rule（上传一次，跨项目生效）**：
-   - 在 **Customizations → Skills → `+ Add Skill`** 上传 `skills/pi-delegation/`（CLI 降级执行手册）。
-   - 推荐在 **Customizations → Rules** 添加 [rules/pi-delegation.md](rules/pi-delegation.md)，让主模型在所有远程代码项目里主动判断是否委派给 `pfa`。
+   *（若使用自定义 OpenAI 兼容中转站，配置 `PFA_BASE_URL`、`PFA_API_KEY` 和 `PFA_EXECUTOR_MODEL=custom/<模型名>` 即可；若开启了出网域名白名单，需放行服务商 API 域名如 `open.bigmodel.cn` 与 `registry.npmjs.org`。）*
+2. **全局 Skill（上传一次，跨项目生效）**：
+   - 在 **Customizations → Skills & Rules → `+`** 上传 `skills/pi-delegation/`（目录根部包含 `SKILL.md`）。
+   - *（说明：网页端 `+` 目前只接收带 `SKILL.md` 的 Skill 目录；若某个重点仓库希望额外常驻 Rule，可将 [rules/pi-delegation.md](rules/pi-delegation.md) 放入该项目 `.agents/rules/pi-delegation.md`，它兼容双端，不会与本地插件冲突。）*
 3. **项目级预装加速（可选）**：在远程项目的 **Project Settings → Environment → Setup script**（或仓库 `.agents/environment.json`）加一行：
    ```bash
    npm i -g pi-for-antigravity
