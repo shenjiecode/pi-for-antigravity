@@ -139,6 +139,7 @@ Antigravity 网页端运行在每次新对话重建的云端 Linux VM（自带 N
 - **目录与隔离**：
   - 凭据与自定义端点：`<configDir>/pi/auth.json` 与 `<configDir>/pi/models.json`（`0600`），与外部 `~/.pi/agent` 彻底隔离。
   - 运行状态（`sessions/` 与 `runs/`）：插件模式下存放在 `${PLUGIN_DATA}/state`，独立模式存放在系统 state 目录（超过 7 天或 50 条的旧 `runs/`，以及超过 30 天或 100 条的闲置 `sessions/` 自动清理）。
+- **操作系统根证书自动信任**：在 Node >= 22.19 / 24 下，`pfa` 会自动合并操作系统根证书库（`pfa install` 自动注入 `--use-system-ca`，CLI/MCP 启动时同步加载系统 CA），开箱兼容杀软 HTTPS 扫描（如卡巴斯基）与企业内网代理且保持完整 TLS 校验（如需关闭可传 `--no-system-ca` 或设 `PFA_NO_SYSTEM_CA=1`）。
 - 新调用自动重载配置与凭据；续接执行器沿用原会话模型设置。
 
 ## MCP 工具与边界

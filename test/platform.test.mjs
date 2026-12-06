@@ -11,6 +11,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { standalonePaths, defaultConfigPath, prepareConfig, loadConfig } from "../dist/config.js";
 import { setStoredApiKey, upsertCustomProvider } from "../dist/auth.js";
 import { installPlugin } from "../dist/install.js";
+import { enableSystemCa, formatFailureHint, isTlsCertificateError, supportsSystemCaFlag } from "../dist/tls.js";
 import { buildPlugin } from "../scripts/build-plugin.mjs";
 import { packagePlugin } from "../scripts/package-plugin.mjs";
 import { startMockOpenAIServer } from "./fixtures/mock-openai-server.mjs";
@@ -131,7 +132,8 @@ test("App installer uses local Node, preserves external data and leaves release 
   await installPlugin(bundle, target);
   const mcp = JSON.parse(await readFile(join(target, "mcp_config.json"), "utf8"));
   assert.equal(mcp.mcpServers.pi.command, process.execPath);
-  assert.deepEqual(mcp.mcpServers.pi.args, ["$" + "{PLUGIN_ROOT}/server.mjs"]);
+  const expectedArgs = [...(supportsSystemCaFlag() ? ["--use-system-ca"] : []), "$" + "{PLUGIN_ROOT}/server.mjs"];
+  assert.deepEqual(mcp.mcpServers.pi.args, expectedArgs);
   await installPlugin(bundle, target);
   assert.equal(await readFile(configPath, "utf8"), before);
   assert.equal(JSON.parse(await readFile(join(bundle, "mcp_config.json"), "utf8")).mcpServers.pi.command, "node");
@@ -195,7 +197,10 @@ test("installer retries transient EPERM on rename and falls back to copy when Wi
   await access(join(targetFallback, "server.mjs"));
   const fallbackMcp = JSON.parse(await readFile(join(targetFallback, "mcp_config.json"), "utf8"));
   assert.equal(fallbackMcp.mcpServers.pi.command, process.execPath);
-  assert.deepEqual(fallbackMcp.mcpServers.pi.args, ["$" + "{PLUGIN_ROOT}/server.mjs"]);
+  assert.deepEqual(fallbackMcp.mcpServers.pi.args, [
+    ...(supportsSystemCaFlag() ? ["--use-system-ca"] : []),
+    "$" + "{PLUGIN_ROOT}/server.mjs",
+  ]);
 
   // 3) Persistent EPERM on target -> backup during upgrade copies in place, removes stale server.cjs, preserves --config
   const configPath = join(dir, "custom.json");
@@ -312,4 +317,42 @@ test("plugin stdio shares managed auth configured once locally without re-login"
   assert.equal(JSON.parse(response.structuredContent.result).authorization, "Bearer shared-once-key");
   assert.match(stderr, /Initialized config:/);
   await client.close();
+});
+
+test("TLS system CA support: installer opt-out (--no-system-ca), runtime CA merge, and actionable TLS hints", async t => {
+  const { dir } = await fixture(t);
+
+  // 1) --no-system-ca omits --use-system-ca from installed mcp_config.json
+  const targetNoCa = join(dir, "no-ca-plugin");
+  const cliRes = spawnSync(process.execPath, [join(root, "dist/index.js"), "install", "--target", targetNoCa, "--no-system-ca"], {
+    encoding: "utf8", windowsHide: true,
+  });
+  assert.equal(cliRes.status, 0, cliRes.stdout + cliRes.stderr);
+  const noCaMcp = JSON.parse(await readFile(join(targetNoCa, "mcp_config.json"), "utf8"));
+  assert.deepEqual(noCaMcp.mcpServers.pi.args, ["$" + "{PLUGIN_ROOT}/server.mjs"]);
+
+  // 2) enableSystemCa merges default + system CAs, respects PFA_NO_SYSTEM_CA=1, and handles store errors gracefully
+  let appliedCerts = null;
+  const fakeTls = {
+    getCACertificates: type => (type === "system" ? ["SYS-CA-1"] : ["BUNDLED-CA-1"]),
+    setDefaultCACertificates: certs => { appliedCerts = certs; },
+  };
+  assert.equal(enableSystemCa({ PFA_NO_SYSTEM_CA: "1" }, fakeTls), false);
+  assert.equal(appliedCerts, null);
+  assert.equal(enableSystemCa({}, fakeTls), true);
+  assert.deepEqual(appliedCerts, ["BUNDLED-CA-1", "SYS-CA-1"]);
+  assert.equal(enableSystemCa({}, {
+    getCACertificates: () => { throw new Error("os store unavailable"); },
+    setDefaultCACertificates: () => {},
+  }), false);
+
+  // 3) TLS certificate errors produce dedicated proxy/AV CA hint instead of generic config hint
+  assert.equal(isTlsCertificateError("Connection error.: self-signed certificate in certificate chain (SELF_SIGNED_CERT_IN_CHAIN)"), true);
+  assert.equal(isTlsCertificateError("UNABLE_TO_VERIFY_LEAF_SIGNATURE"), true);
+  assert.equal(isTlsCertificateError("Incorrect API key provided"), false);
+  const tlsHint = formatFailureHint("Connection error.: SELF_SIGNED_CERT_IN_CHAIN", "/tmp/config.json");
+  assert.match(tlsHint, /--use-system-ca/);
+  assert.match(tlsHint, /NODE_EXTRA_CA_CERTS/);
+  const genericHint = formatFailureHint("Incorrect API key provided", "/tmp/config.json");
+  assert.match(genericHint, /pfa status/);
 });

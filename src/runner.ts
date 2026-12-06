@@ -9,6 +9,7 @@ import type { Role } from "./sessions.js";
 import { prepareReview } from "./review.js";
 import type { ProgressSink } from "./progress.js";
 import { executePiSdkTurn } from "./runtime.js";
+import { formatFailureHint } from "./tls.js";
 
 export interface TaskInput { prompt: string; cwd: string; session_id?: string; base_ref?: string; read_only?: boolean }
 const executorPrompt = "You are a delegated execution agent. Complete the requested investigation or implementation using the available tools, batching independent read/search calls in parallel when possible, and run relevant checks when appropriate. Report changes made, exact commands run with observed results, and any remaining issues or blockers rather than waiting for interactive input.";
@@ -162,11 +163,14 @@ export class Runner {
         output_path: outputPath,
         stderr_path: stderr,
         ...(sessionPath ? { session_path: sessionPath } : {}),
-        ...(status !== "completed" ? {
-          error: sdkResult.error || fresh?.errorMessage || (abnormal ? "pi stopped with " + fresh?.stopReason : (!fresh || !text.trim()) ? "pi returned no new final assistant answer" : "pi execution failed"),
-          ...(diagnostics ? { diagnostics: diagnostics.slice(-3000) } : {}),
-          ...(status === "failed" ? { hint: 'Run "pfa status" / "pfa setup" or check settings in ' + this.configPath } : {}),
-        } : {}),
+        ...(status !== "completed" ? (() => {
+          const errorMessage = sdkResult.error || fresh?.errorMessage || (abnormal ? "pi stopped with " + fresh?.stopReason : (!fresh || !text.trim()) ? "pi returned no new final assistant answer" : "pi execution failed");
+          return {
+            error: errorMessage,
+            ...(diagnostics ? { diagnostics: diagnostics.slice(-3000) } : {}),
+            ...(status === "failed" ? { hint: formatFailureHint(`${errorMessage}\n${diagnostics || ""}`, this.configPath) } : {}),
+          };
+        })() : {}),
       };
     } finally {
       this.busy.delete(session.id);

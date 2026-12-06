@@ -139,6 +139,7 @@ Configuration is stored in `~/.config/pi-for-antigravity/config.json` (Windows: 
 - **Storage layout**:
   - Credentials & custom endpoints: `<configDir>/pi/auth.json` and `<configDir>/pi/models.json` (`0600`), completely isolated from external `~/.pi/agent`.
   - Runtime state (`sessions/` and `runs/`): `${PLUGIN_DATA}/state` in plugin mode, or platform state dir standalone (old runs >7d/50 and inactive sessions >30d/100 are pruned automatically).
+- **OS system TLS certificates**: on Node >= 22.19 / 24, `pfa` automatically trusts OS root CAs (both via `--use-system-ca` in `pfa install` and runtime CA merging) so antivirus HTTPS scanners and corporate proxies work out of the box with full certificate validation (opt out via `--no-system-ca` or `PFA_NO_SYSTEM_CA=1`).
 - New calls reload config and credentials; resumed executor sessions keep their saved model settings.
 
 ## Tools & Scope
