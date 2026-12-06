@@ -16,7 +16,7 @@ import {
   readModelsFile,
   resolveEnvApiKey,
 } from "./auth.js";
-import type { Config, RoleConfig } from "./config.js";
+import type { Config, RoleConfig, ThinkingLevel } from "./config.js";
 import { createSessionProgressTracker } from "./progress.js";
 import type { ProgressSink } from "./progress.js";
 import { findLatestSessionFile } from "./sessions.js";
@@ -24,6 +24,21 @@ import type { Role, Session } from "./sessions.js";
 
 export const FULL_TOOL_NAMES = ["read", "bash", "edit", "write", "grep", "find", "ls"];
 export const READ_ONLY_TOOL_NAMES = ["read", "grep", "find", "ls"];
+export const ALL_THINKING_LEVELS: readonly ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+export function getModelThinkingLevels(
+  model: { reasoning?: boolean; thinkingLevelMap?: Readonly<Record<string, unknown>> } | undefined,
+): ThinkingLevel[] {
+  if (!model) return [...ALL_THINKING_LEVELS];
+  if (!model.reasoning) return ["off"];
+  const levels = ALL_THINKING_LEVELS.filter(level => {
+    const mapped = model.thinkingLevelMap?.[level];
+    if (mapped === null) return false;
+    if (level === "xhigh" || level === "max") return mapped !== undefined;
+    return true;
+  });
+  return levels.length > 0 ? levels : ["off"];
+}
 
 export interface ModelRef {
   provider?: string;

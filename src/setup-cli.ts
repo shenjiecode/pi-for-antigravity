@@ -24,7 +24,7 @@ import {
   thinkingSchema,
 } from "./config.js";
 import type { Config, RawConfig, RoleConfig, ThinkingLevel } from "./config.js";
-import { createManagedRuntime, resolveRoleModel } from "./runtime.js";
+import { ALL_THINKING_LEVELS, createManagedRuntime, getModelThinkingLevels, resolveRoleModel } from "./runtime.js";
 
 const POPULAR_PROVIDERS = [
   "zai-coding-cn",
@@ -48,6 +48,7 @@ export interface DiscoveredModel {
   id: string;
   name?: string;
   reasoning?: boolean;
+  thinkingLevels?: ThinkingLevel[];
   source: "sdk" | "probed";
 }
 
@@ -57,6 +58,15 @@ export interface ModelChoiceOptions {
   models: readonly DiscoveredModel[];
   defaultModel?: string;
   allowCrossProvider?: boolean;
+  log?: (line: string) => void;
+}
+
+export interface ThinkingChoiceOptions {
+  roleLabel: string;
+  modelLabel: string;
+  levels: readonly ThinkingLevel[];
+  known: boolean;
+  defaultThinking?: ThinkingLevel;
   log?: (line: string) => void;
 }
 
@@ -181,6 +191,9 @@ export async function discoverSetupModels(options: {
     combined.push(entry);
   };
 
+  const storedModels = await readModelsFile(config.agentDir);
+  const isStoredCustom = provider in storedModels.providers;
+
   if (customBaseUrl) {
     const probed = await probeOpenAiModels(customBaseUrl, apiKey, { timeoutMs });
     for (const model of probed) add(model);
@@ -197,14 +210,20 @@ export async function discoverSetupModels(options: {
       }).catch(() => undefined);
     }
     for (const model of runtime.getModels(provider)) {
-      add({ id: model.id, name: model.name, reasoning: model.reasoning, source: "sdk" });
+      const thinkingLevels = !customBaseUrl && !isStoredCustom ? getModelThinkingLevels(model) : undefined;
+      add({
+        id: model.id,
+        name: model.name,
+        reasoning: model.reasoning,
+        ...(thinkingLevels ? { thinkingLevels } : {}),
+        source: "sdk",
+      });
     }
   } finally {
     await runtime.settleCredentialWrites().catch(() => {});
   }
 
   if (combined.length === 0 && !customBaseUrl) {
-    const storedModels = await readModelsFile(config.agentDir);
     const storedBaseUrl = storedModels.providers[provider]?.baseUrl;
     if (storedBaseUrl) {
       const probed = await probeOpenAiModels(storedBaseUrl, apiKey, { timeoutMs });
@@ -213,6 +232,56 @@ export async function discoverSetupModels(options: {
   }
 
   return combined;
+}
+
+export async function discoverModelThinkingLevels(options: {
+  config: Config;
+  provider: string;
+  modelSpec: string;
+  discoveredModels?: readonly DiscoveredModel[];
+  isCustom?: boolean;
+}): Promise<{ known: boolean; levels: ThinkingLevel[]; modelLabel: string }> {
+  const { config, provider, modelSpec, discoveredModels = [], isCustom = false } = options;
+  const parsed = parseModelSpec(modelSpec);
+  const targetProvider = parsed.provider || provider;
+  const targetModel = parsed.model;
+  const modelLabel = `${targetProvider}/${targetModel}`;
+
+  if (isCustom && targetProvider === provider) {
+    return { known: false, levels: [...ALL_THINKING_LEVELS], modelLabel };
+  }
+
+  if (targetProvider === provider) {
+    const found = discoveredModels.find(m => m.id === targetModel);
+    if (found?.thinkingLevels && found.thinkingLevels.length > 0) {
+      return { known: true, levels: [...found.thinkingLevels], modelLabel };
+    }
+  }
+
+  const storedModels = await readModelsFile(config.agentDir);
+  if (targetProvider in storedModels.providers) {
+    return { known: false, levels: [...ALL_THINKING_LEVELS], modelLabel };
+  }
+
+  const runtime = await createManagedRuntime(config);
+  try {
+    const sdkModel = runtime.getModel(targetProvider, targetModel);
+    if (sdkModel) {
+      return { known: true, levels: getModelThinkingLevels(sdkModel), modelLabel };
+    }
+  } finally {
+    await runtime.settleCredentialWrites().catch(() => {});
+  }
+
+  return { known: false, levels: [...ALL_THINKING_LEVELS], modelLabel };
+}
+
+function formatModelThinkingBadge(model: Pick<DiscoveredModel, "reasoning" | "thinkingLevels">): string {
+  if (model.thinkingLevels) {
+    const active = model.thinkingLevels.filter(level => level !== "off");
+    return active.length > 0 ? ` [thinking: ${model.thinkingLevels.join("/")}]` : "";
+  }
+  return model.reasoning ? " [reasoning]" : "";
 }
 
 function buildDisplayList(
@@ -267,8 +336,7 @@ export async function promptModelChoice(
 
   log(`\nAvailable models for ${provider} (${models.length} detected):`);
   displayed.forEach((m, idx) => {
-    const tag = m.reasoning ? " [reasoning]" : "";
-    log(`  ${String(idx + 1).padStart(2, " ")}. ${m.id}${tag}`);
+    log(`  ${String(idx + 1).padStart(2, " ")}. ${m.id}${formatModelThinkingBadge(m)}`);
   });
   if (hiddenCount > 0) {
     log(`  ... (+${hiddenCount} more; enter 0 to type any model ID, or run "pfa models ${provider}")`);
@@ -294,6 +362,62 @@ export async function promptModelChoice(
       continue;
     }
     return raw;
+  }
+}
+
+export async function promptThinkingChoice(
+  ask: (question: string) => Promise<string>,
+  options: ThinkingChoiceOptions,
+): Promise<ThinkingLevel | undefined> {
+  const log = options.log ?? (line => console.log(line));
+  const { roleLabel, modelLabel, levels, known, defaultThinking } = options;
+  const titleRole = roleLabel.charAt(0).toUpperCase() + roleLabel.slice(1);
+
+  if (known && (levels.length === 0 || (levels.length === 1 && levels[0] === "off"))) {
+    log(`${titleRole} thinking: not supported by ${modelLabel} (skipped).`);
+    return undefined;
+  }
+
+  let defaultNumber = 0;
+  if (defaultThinking && levels.includes(defaultThinking)) {
+    defaultNumber = levels.indexOf(defaultThinking) + 1;
+  } else if (known) {
+    const preferred: ThinkingLevel[] = ["high", "medium", "low"];
+    const matched = preferred.find(level => levels.includes(level)) ?? levels.at(-1);
+    defaultNumber = matched ? levels.indexOf(matched) + 1 : 0;
+  }
+
+  log(known
+    ? `\nSupported thinking levels for ${modelLabel}:`
+    : `\nThinking levels for ${modelLabel} (not auto-detected; optional):`);
+  levels.forEach((level, idx) => {
+    log(`  ${String(idx + 1).padStart(2, " ")}. ${level}`);
+  });
+  log("   0. Skip (use model default)");
+
+  while (true) {
+    const raw = (await ask(`Select ${roleLabel} thinking number (0 to skip) [${defaultNumber}]: `)).trim().toLowerCase();
+    if (!raw) {
+      return defaultNumber === 0 ? undefined : levels[defaultNumber - 1];
+    }
+    if (raw === "0" || raw === "skip" || raw === "default" || raw === "none") {
+      return undefined;
+    }
+    if (/^-?\d+$/.test(raw)) {
+      const num = Number(raw);
+      if (num >= 1 && num <= levels.length) {
+        return levels[num - 1];
+      }
+      log(`Please enter a number between 0 and ${levels.length}.`);
+      continue;
+    }
+    const parsed = thinkingSchema.safeParse(raw);
+    if (parsed.success && levels.includes(parsed.data)) {
+      return parsed.data;
+    }
+    log(parsed.success
+      ? `"${parsed.data}" is not supported by ${modelLabel}. Supported: ${levels.join(", ")} (or 0 to skip).`
+      : `Invalid thinking level. Choose 0–${levels.length} or one of: ${levels.join(", ")}.`);
   }
 }
 
@@ -553,7 +677,13 @@ export async function runModelsCommand(argv: string[]): Promise<void> {
       ? runtime.getModels(providerFilter)
       : await runtime.getAvailable();
     if (values.json) {
-      console.log(JSON.stringify(models.map(m => ({ provider: m.provider, id: m.id, name: m.name, reasoning: m.reasoning })), null, 2));
+      console.log(JSON.stringify(models.map(m => ({
+        provider: m.provider,
+        id: m.id,
+        name: m.name,
+        reasoning: m.reasoning,
+        thinking_levels: getModelThinkingLevels(m),
+      })), null, 2));
       return;
     }
     if (models.length === 0) {
@@ -563,7 +693,8 @@ export async function runModelsCommand(argv: string[]): Promise<void> {
       return;
     }
     for (const model of models) {
-      console.log(`${model.provider}/${model.id}${model.reasoning ? " [reasoning]" : ""}`);
+      const badge = formatModelThinkingBadge({ reasoning: model.reasoning, thinkingLevels: getModelThinkingLevels(model) });
+      console.log(`${model.provider}/${model.id}${badge}`);
     }
   } finally {
     await runtime.settleCredentialWrites().catch(() => {});
@@ -741,14 +872,6 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
 
   let rl = createInterface({ input: process.stdin, output: process.stdout });
   const ask = (question: string) => rl.question(question);
-  const askThinking = async (label: string, defaultLevel: ThinkingLevel): Promise<ThinkingLevel> => {
-    while (true) {
-      const input = (await ask(`${label} (off/minimal/low/medium/high/xhigh/max) [${defaultLevel}]: `)).trim() || defaultLevel;
-      const parsed = thinkingSchema.safeParse(input);
-      if (parsed.success) return parsed.data;
-      console.log('Invalid thinking level. Choose one of: off, minimal, low, medium, high, xhigh, max.');
-    }
-  };
   try {
     console.log("Pi for Antigravity (pfa) — Managed SDK Setup\n");
     console.log("Popular built-in providers:");
@@ -820,14 +943,27 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
       defaultModel: defaultExec,
     });
     if (!execInput) throw new Error("Executor model ID is required.");
-    const execThinking = await askThinking("Executor thinking", raw.roles.executor.thinking ?? "high");
+    const execThinkingInfo = await discoverModelThinkingLevels({
+      config: refreshedConfig,
+      provider,
+      modelSpec: execInput,
+      discoveredModels: providerModels,
+      isCustom,
+    });
+    const execThinking = await promptThinkingChoice(ask, {
+      roleLabel: "executor",
+      modelLabel: execThinkingInfo.modelLabel,
+      levels: execThinkingInfo.levels,
+      known: execThinkingInfo.known,
+      defaultThinking: raw.roles.executor.thinking,
+    });
 
     const revEnabledInput = (await ask("\nEnable independent read-only reviewer? [Y/n]: ")).trim().toLowerCase();
     const reviewerEnabled = revEnabledInput !== "n" && revEnabledInput !== "no";
 
     raw.roles.executor = updateRole(raw.roles.executor, {
       modelSpec: execInput.includes("/") ? execInput : `${provider}/${execInput}`,
-      thinking: execThinking,
+      thinking: execThinking ?? "",
     });
 
     if (!reviewerEnabled) {
@@ -837,7 +973,7 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
         ? (raw.roles.reviewer.provider && raw.roles.reviewer.provider !== provider
             ? `${raw.roles.reviewer.provider}/${raw.roles.reviewer.model}`
             : raw.roles.reviewer.model)
-        : (execInput.includes("/") ? execInput : execInput);
+        : execInput;
       const revInput = await promptModelChoice(ask, {
         roleLabel: "reviewer",
         provider,
@@ -845,8 +981,21 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
         defaultModel: defaultRev,
         allowCrossProvider: true,
       });
+      const revThinkingInfo = await discoverModelThinkingLevels({
+        config: refreshedConfig,
+        provider,
+        modelSpec: revInput,
+        discoveredModels: providerModels,
+        isCustom,
+      });
       const revThinkingDefault = (raw.roles.reviewer.enabled && raw.roles.reviewer.thinking) || execThinking;
-      const revThinking = await askThinking("Reviewer thinking", revThinkingDefault);
+      const revThinking = await promptThinkingChoice(ask, {
+        roleLabel: "reviewer",
+        modelLabel: revThinkingInfo.modelLabel,
+        levels: revThinkingInfo.levels,
+        known: revThinkingInfo.known,
+        defaultThinking: revThinkingDefault,
+      });
       const base: RoleConfig = raw.roles.reviewer.enabled
         ? { provider: raw.roles.reviewer.provider, model: raw.roles.reviewer.model, thinking: raw.roles.reviewer.thinking, prompt: raw.roles.reviewer.prompt }
         : { prompt: DEFAULT_CONFIG.roles.reviewer.enabled ? DEFAULT_CONFIG.roles.reviewer.prompt : "" };
@@ -854,7 +1003,7 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
         enabled: true,
         ...updateRole(base, {
           modelSpec: revInput.includes("/") ? revInput : `${provider}/${revInput}`,
-          thinking: revThinking,
+          thinking: revThinking ?? "",
         }),
       };
     }
