@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { listConfiguredAuth } from "./auth.js";
 import { defaultConfigPath, expandPath, loadConfig, loadConfigOrDefault } from "./config.js";
+import { supportsSystemCaFlag } from "./tls.js";
 
 const pluginName = "pi-for-antigravity";
 const LOCK_ERROR_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
@@ -69,7 +70,7 @@ async function installedConfig(directory: string): Promise<string | undefined> {
 export async function installPlugin(
   source: string,
   target = pluginDirectory(),
-  options: { config?: string; previous?: string; fsOps?: InstallFsOps } = {},
+  options: { config?: string; previous?: string; systemCa?: boolean; fsOps?: InstallFsOps } = {},
 ) {
   source = await realpath(source);
   target = resolve(target);
@@ -82,6 +83,7 @@ export async function installPlugin(
   const remembered = options.previous ? await installedConfig(options.previous) : previous;
   const config = options.config ? expandPath(options.config) : remembered;
   if (config) await loadConfig(config);
+  const useSystemCa = options.systemCa !== false && supportsSystemCaFlag();
   const fsRename = options.fsOps?.rename ?? rename;
   const fsCp = options.fsOps?.cp ?? cp;
   const fsRm = options.fsOps?.rm ?? rm;
@@ -96,7 +98,11 @@ export async function installPlugin(
     const mcpPath = join(stage, "mcp_config.json");
     const mcp = JSON.parse(await readFile(mcpPath, "utf8"));
     mcp.mcpServers.pi.command = process.execPath;
-    mcp.mcpServers.pi.args = ["$" + "{PLUGIN_ROOT}/server.mjs", ...(config ? ["--config", config] : [])];
+    mcp.mcpServers.pi.args = [
+      ...(useSystemCa ? ["--use-system-ca"] : []),
+      "$" + "{PLUGIN_ROOT}/server.mjs",
+      ...(config ? ["--config", config] : []),
+    ];
     await writeFile(mcpPath, JSON.stringify(mcp, null, 2) + "\n");
     try {
       await retryOnLock(() => fsRename(target, backup), sleep);

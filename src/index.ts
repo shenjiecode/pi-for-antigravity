@@ -15,25 +15,35 @@ import {
   runSetupCommand,
   runStatusCommand,
 } from "./setup-cli.js";
+import { enableSystemCa } from "./tls.js";
 import { VERSION } from "./version.js";
 
 async function runInstall(argv: string[]) {
   const { values } = parseArgs({
     args: argv,
-    options: { target: { type: "string" }, config: { type: "string" }, help: { type: "boolean", short: "h" } },
+    options: {
+      target: { type: "string" },
+      config: { type: "string" },
+      "no-system-ca": { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
     strict: true, allowPositionals: false,
   });
   if (values.help) {
-    console.log("pfa install [--target /path/to/plugin] [--config /path/to/existing-config.json]\n\nInstalls the bundled Antigravity plugin with this machine's Node executable.");
+    console.log("pfa install [--target /path/to/plugin] [--config /path/to/existing-config.json] [--no-system-ca]\n\nInstalls the bundled Antigravity plugin with this machine's Node executable.");
     return;
   }
   const entry = await realpath(process.argv[1]!);
   const bundle = resolve(dirname(entry), "..", "build", "antigravity");
-  const result = await installPlugin(bundle, values.target, { config: values.config });
+  const result = await installPlugin(bundle, values.target, {
+    config: values.config,
+    systemCa: !values["no-system-ca"],
+  });
   await reportInstallation(result);
 }
 
 async function main() {
+  enableSystemCa();
   const command = process.argv[2];
   const rest = process.argv.slice(3);
   switch (command) {
