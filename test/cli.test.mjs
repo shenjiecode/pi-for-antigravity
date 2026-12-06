@@ -7,7 +7,13 @@ import { spawn } from "node:child_process";
 import { setStoredApiKey, upsertCustomProvider } from "../dist/auth.js";
 import { buildPlugin } from "../scripts/build-plugin.mjs";
 import { loadConfig, loadConfigOrDefault, prepareConfig } from "../dist/config.js";
-import { discoverSetupModels, probeOpenAiModels, promptModelChoice } from "../dist/setup-cli.js";
+import {
+  discoverModelThinkingLevels,
+  discoverSetupModels,
+  probeOpenAiModels,
+  promptModelChoice,
+  promptThinkingChoice,
+} from "../dist/setup-cli.js";
 import { startMockOpenAIServer } from "./fixtures/mock-openai-server.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -398,4 +404,95 @@ test("interactive model picker supports numbered choice, default Enter, 0 manual
   });
   assert.equal(picked6, "model-24");
   assert.ok(logs6.some(l => l.includes("+5 more")));
+});
+
+test("setup detects per-model supported thinking levels and makes thinking optional/selectable", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "pfa-thinking-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const config = await loadConfigOrDefault(join(dir, "config.json"), { ...process.env, PFA_HOME: dir });
+
+  // Built-in zai-coding-cn/glm-5.3-flash only supports low/high/max
+  const zaiInfo = await discoverModelThinkingLevels({ config, provider: "zai-coding-cn", modelSpec: "glm-5.3-flash" });
+  assert.equal(zaiInfo.known, true);
+  assert.deepEqual(zaiInfo.levels, ["low", "high", "max"]);
+
+  // Cross-provider non-reasoning model (openai/gpt-4.1) reports ["off"]
+  const gpt41Info = await discoverModelThinkingLevels({ config, provider: "zai-coding-cn", modelSpec: "openai/gpt-4.1" });
+  assert.equal(gpt41Info.known, true);
+  assert.deepEqual(gpt41Info.levels, ["off"]);
+
+  // Custom provider returns known=false with full optional list
+  const customInfo = await discoverModelThinkingLevels({
+    config,
+    provider: "myrelay",
+    modelSpec: "my-model",
+    isCustom: true,
+  });
+  assert.equal(customInfo.known, false);
+  assert.equal(customInfo.levels.length, 7);
+
+  const makeAsker = answers => {
+    const queue = [...answers];
+    const prompts = [];
+    return {
+      prompts,
+      ask: async q => {
+        prompts.push(q);
+        return queue.shift() ?? "";
+      },
+    };
+  };
+
+  // 1) Non-reasoning known model auto-skips without asking
+  const logsSkip = [];
+  const askSkip = makeAsker([]);
+  const resSkip = await promptThinkingChoice(askSkip.ask, {
+    roleLabel: "executor",
+    modelLabel: "openai/gpt-4.1",
+    levels: ["off"],
+    known: true,
+    defaultThinking: "high",
+    log: line => logsSkip.push(line),
+  });
+  assert.equal(resSkip, undefined);
+  assert.equal(askSkip.prompts.length, 0);
+  assert.ok(logsSkip.some(l => l.includes("not supported")));
+
+  // 2) Known reasoning model rejects unsupported level ("medium") and out-of-range ("9"), then accepts number 3 ("max")
+  const logsZai = [];
+  const askZai = makeAsker(["medium", "9", "3"]);
+  const resZai = await promptThinkingChoice(askZai.ask, {
+    roleLabel: "reviewer",
+    modelLabel: "zai-coding-cn/glm-5.4",
+    levels: ["low", "high", "max"],
+    known: true,
+    log: line => logsZai.push(line),
+  });
+  assert.equal(resZai, "max");
+  assert.match(askZai.prompts[0], /\[2\]/); // defaults to "high"
+  assert.ok(logsZai.some(l => l.includes('"medium" is not supported')));
+
+  // 3) Choosing 0 skips thinking (returns undefined)
+  const askZero = makeAsker(["0"]);
+  const resZero = await promptThinkingChoice(askZero.ask, {
+    roleLabel: "executor",
+    modelLabel: "zai-coding-cn/glm-5.3-flash",
+    levels: ["low", "high", "max"],
+    known: true,
+    defaultThinking: "high",
+    log: () => {},
+  });
+  assert.equal(resZero, undefined);
+
+  // 4) Custom/unverified endpoint defaults to 0 (skip) on Enter when no prior thinking is set
+  const askCustom = makeAsker([""]);
+  const resCustom = await promptThinkingChoice(askCustom.ask, {
+    roleLabel: "executor",
+    modelLabel: "custom/my-model",
+    levels: customInfo.levels,
+    known: false,
+    log: () => {},
+  });
+  assert.equal(resCustom, undefined);
+  assert.match(askCustom.prompts[0], /\[0\]/);
 });
