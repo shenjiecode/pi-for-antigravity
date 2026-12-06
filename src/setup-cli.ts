@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import { parseArgs } from "node:util";
 import {
   formatEnvExport,
@@ -77,53 +78,58 @@ async function readStdinAll(): Promise<string> {
   return data.trim();
 }
 
+export function createTtyPrompter(io?: {
+  input?: NodeJS.ReadableStream & { isTTY?: boolean };
+  output?: NodeJS.WritableStream & { isTTY?: boolean; columns?: number; rows?: number };
+}) {
+  const input = io?.input ?? process.stdin;
+  const targetOutput = io?.output ?? process.stdout;
+  let muted = false;
+  const output = new Writable({
+    write(chunk, encoding, callback) {
+      if (!muted) {
+        targetOutput.write(chunk, encoding);
+      }
+      callback();
+    },
+  });
+  Object.defineProperty(output, "isTTY", { get: () => targetOutput.isTTY });
+  Object.defineProperty(output, "columns", { get: () => targetOutput.columns });
+  Object.defineProperty(output, "rows", { get: () => targetOutput.rows });
+  const rl = createInterface({
+    input,
+    output,
+    terminal: Boolean(input.isTTY && targetOutput.isTTY),
+  });
+  return {
+    ask: (question: string) => rl.question(question),
+    askSecret: async (promptText: string): Promise<string> => {
+      targetOutput.write(promptText);
+      muted = true;
+      try {
+        return (await rl.question("")).trim();
+      } finally {
+        muted = false;
+        targetOutput.write("\n");
+      }
+    },
+    close: () => {
+      muted = false;
+      rl.close();
+    },
+  };
+}
+
 async function promptSecret(promptText: string): Promise<string> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     return readStdinAll();
   }
-  return new Promise((resolvePromise, reject) => {
-    const stdin = process.stdin;
-    const stdout = process.stdout;
-    stdout.write(promptText);
-    const wasRaw = stdin.isRaw;
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.setEncoding("utf8");
-    let value = "";
-    const cleanup = () => {
-      stdin.off("data", onData);
-      stdin.setRawMode(!!wasRaw);
-      stdin.pause();
-    };
-    const onData = (chunk: string) => {
-      for (const ch of chunk) {
-        if (ch === "\u0003") {
-          cleanup();
-          stdout.write("\n");
-          reject(new Error("Setup cancelled."));
-          return;
-        }
-        if (ch === "\r" || ch === "\n") {
-          cleanup();
-          stdout.write("\n");
-          resolvePromise(value.trim());
-          return;
-        }
-        if (ch === "\u007f" || ch === "\b") {
-          if (value.length > 0) {
-            value = value.slice(0, -1);
-            stdout.write("\b \b");
-          }
-          continue;
-        }
-        if (ch >= " ") {
-          value += ch;
-          stdout.write("*");
-        }
-      }
-    };
-    stdin.on("data", onData);
-  });
+  const prompter = createTtyPrompter();
+  try {
+    return await prompter.askSecret(promptText);
+  } finally {
+    prompter.close();
+  }
 }
 
 export async function probeOpenAiModels(
@@ -870,8 +876,8 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
     throw new Error('Interactive setup requires a TTY. Pass flags (e.g. "pfa setup --provider openai --key-stdin --executor gpt-4.1") or see "pfa setup --help".');
   }
 
-  let rl = createInterface({ input: process.stdin, output: process.stdout });
-  const ask = (question: string) => rl.question(question);
+  const prompter = createTtyPrompter();
+  const ask = prompter.ask;
   try {
     console.log("Pi for Antigravity (pfa) — Managed SDK Setup\n");
     console.log("Popular built-in providers:");
@@ -904,20 +910,20 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
 
     const storedAuth = await readAuthFile(effective.agentDir);
     const hasExisting = provider in storedAuth;
-    // Close readline before reading secret so its TTY listener cannot echo keystrokes on Windows.
-    rl.close();
-    const apiKey = await promptSecret(
+    const apiKey = await prompter.askSecret(
       hasExisting
-        ? `API key for ${provider} (press Enter to keep existing): `
-        : `API key for ${provider}: `,
+        ? `API key for ${provider} (input hidden; press Enter to keep existing): `
+        : `API key for ${provider} (input hidden): `,
     );
-    rl = createInterface({ input: process.stdin, output: process.stdout });
     const existingKey = storedAuth[provider]?.key;
     const activeKey = apiKey || (typeof existingKey === "string" ? existingKey : undefined);
     if (apiKey) {
+      console.log(`API key received (${maskSecret(apiKey)}).`);
       await setStoredApiKey(effective.agentDir, provider, apiKey);
     } else if (!hasExisting) {
       throw new Error("API key is required.");
+    } else {
+      console.log("Keeping existing API key.");
     }
 
     if (isCustom && customBaseUrl) {
@@ -958,7 +964,8 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
       defaultThinking: raw.roles.executor.thinking,
     });
 
-    const revEnabledInput = (await ask("\nEnable independent read-only reviewer? [Y/n]: ")).trim().toLowerCase();
+    console.log("");
+    const revEnabledInput = (await ask("Enable independent read-only reviewer? [Y/n]: ")).trim().toLowerCase();
     const reviewerEnabled = revEnabledInput !== "n" && revEnabledInput !== "no";
 
     raw.roles.executor = updateRole(raw.roles.executor, {
@@ -1020,6 +1027,6 @@ export async function runSetupCommand(argv: string[]): Promise<void> {
     console.log(`Managed auth: ${effective.agentDir}`);
     console.log('Tip: run "pfa status" to verify, or "pfa env" to export variables for Antigravity Web / Remote Agents.');
   } finally {
-    rl.close();
+    prompter.close();
   }
 }
