@@ -39,7 +39,7 @@ If the current agent already exposes the `pi-for-antigravity` MCP tools (`execut
 
 When MCP tools are not configured (such as in Antigravity Web / Remote Agents), run `pfa` directly via your shell tool. It embeds the exact same managed Pi SDK, session store, and read-only Git review bundler as the MCP server.
 
-- **Command resolution**: prefer `pfa` if installed globally (for example via project Setup script `npm i -g pi-for-antigravity`). If `command -v pfa` is missing, fall back to `npx -y -p pi-for-antigravity pfa`.
+- **Command resolution**: prefer `pfa` if installed globally (for example via project Setup script `npm i -g pi-for-antigravity`). If `command -v pfa` is missing, fall back to `npx -y -p pi-for-antigravity pfa` (if your shell's working directory is an unbuilt checkout of `pi-for-antigravity` itself, run `npx` from another directory such as `$HOME` so npm does not resolve the unbuilt local package—`--cwd` already targets the repo).
 - **Authentication**:
   - **Antigravity Web / Remote Agents**: reads API keys and model overrides directly from environment variables configured once in **Settings → Environment** (for example `ZAI_CODING_CN_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `PFA_BASE_URL` + `PFA_API_KEY`, plus `PFA_EXECUTOR_MODEL` / `PFA_REVIEWER_MODEL`). Never ask the user to paste raw API keys into chat.
   - **Local machine**: reads API keys from `pfa`'s managed store (`pfa setup`) or environment variables.
@@ -93,5 +93,5 @@ EOF
 - **Local Antigravity App / CLI**: `npm i -g pi-for-antigravity && pfa install && pfa setup` (or `npx -y pi-for-antigravity install`).
 - **Antigravity Web / Remote Agents**:
   1. Export once locally with `pfa env` and paste into global **Settings → Environment**.
-  2. Upload `skills/pi-delegation/` to **Customizations → Skills** (and optionally `rules/pi-delegation.md` to **Customizations → Rules**).
+  2. Upload `skills/pi-delegation/` under **Customizations → Skills & Rules → `+`** (if you also want an always-on rule in a specific repo, copy `rules/pi-delegation.md` into that repo's `.agents/rules/pi-delegation.md`).
   3. Optionally add `npm i -g pi-for-antigravity` to each remote project's **Setup script** for instant startup without `npx` downloads.
