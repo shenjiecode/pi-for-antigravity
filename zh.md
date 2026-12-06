@@ -2,11 +2,13 @@
   <img src="assets/logo.png" alt="Pi for Antigravity logo" width="112" height="112">
   <h1>Pi for Antigravity (<code>pfa</code>)</h1>
   <p>内嵌自管理 Pi SDK 的 Antigravity 插件、stdio MCP 与短命令 CLI——无需提前安装或配置外部 <code>pi</code> CLI，同时支持本地端与网页端/远程项目。</p>
+  <!-- badges:start -->
   <p>
-    <a href="https://www.npmjs.com/package/pi-for-antigravity"><img src="https://img.shields.io/npm/v/pi-for-antigravity" alt="npm version"></a>
-    <a href="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml"><img src="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+    <a href="https://www.npmjs.com/package/pi-for-antigravity"><img src="https://img.shields.io/npm/v/pi-for-antigravity" alt="npm version" height="20"></a>
+    <a href="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml"><img src="https://github.com/shenjiecode/pi-for-antigravity/actions/workflows/test.yml/badge.svg" alt="Tests" height="20"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" height="20"></a>
   </p>
+  <!-- badges:end -->
   <p><a href="README.md">English</a> · <a href="zh.md">简体中文</a></p>
 </div>
 

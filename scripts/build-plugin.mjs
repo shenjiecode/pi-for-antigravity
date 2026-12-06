@@ -19,8 +19,13 @@ export async function buildPlugin(output = join(root, "build", "antigravity")) {
   await checkVersion(root);
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
-  for (const item of ["plugin.json", "assets", "rules", "config.example.json", "README.md", "zh.md", "LICENSE"]) {
+  for (const item of ["plugin.json", "assets", "rules", "config.example.json", "LICENSE"]) {
     await cp(join(root, item), join(output, item), { recursive: true });
+  }
+  for (const doc of ["README.md", "zh.md"]) {
+    const raw = await readFile(join(root, doc), "utf8");
+    const cleaned = raw.replace(/[ \t]*<!-- badges:start -->[\s\S]*?<!-- badges:end -->[ \t]*\r?\n?/g, "");
+    await writeFile(join(output, doc), cleaned);
   }
   const mcp = JSON.parse(await readFile(join(root, "mcp_config.json"), "utf8"));
   mcp.mcpServers.pi.command = "node";

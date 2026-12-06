@@ -275,6 +275,8 @@ test("portable ZIP has checksums, ESM server.mjs, and no machine-local config pa
   assert.match(notices, /@earendil-works\/pi-coding-agent/);
   assert.match(notices, /zod/);
   assert.equal(decoder.decode(files["pi-for-antigravity/LICENSE"]), await readFile(join(root, "LICENSE"), "utf8"));
+  assert.doesNotMatch(decoder.decode(files["pi-for-antigravity/README.md"]), /img\.shields\.io|badge\.svg/);
+  assert.doesNotMatch(decoder.decode(files["pi-for-antigravity/zh.md"]), /img\.shields\.io|badge\.svg/);
   assert.equal(JSON.parse(decoder.decode(files["pi-for-antigravity/plugin.json"])).license, "MIT");
   assert.equal(files["pi-for-antigravity/config.json"], undefined);
   const mcp = JSON.parse(decoder.decode(files["pi-for-antigravity/mcp_config.json"]));
