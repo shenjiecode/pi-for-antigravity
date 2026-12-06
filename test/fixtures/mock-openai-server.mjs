@@ -2,6 +2,22 @@ import http from "node:http";
 import { writeFile, access } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { PROVIDER_ENV_VARS } from "../../dist/auth.js";
+
+const HOST_ENV_KEYS_TO_SCRUB = new Set([
+  "PI_FOR_ANTIGRAVITY_CONFIG",
+  ...Object.values(PROVIDER_ENV_VARS).flat(),
+]);
+
+export function stripHostPfaEnv(target = process.env) {
+  for (const key of Object.keys(target)) {
+    if (key.startsWith("PFA_") || HOST_ENV_KEYS_TO_SCRUB.has(key)) {
+      delete target[key];
+    }
+  }
+}
+
+stripHostPfaEnv(process.env);
 
 function extractText(content) {
   if (typeof content === "string") return content;

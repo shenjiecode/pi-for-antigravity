@@ -5,7 +5,8 @@ description: >-
   unfamiliar repo exploration, multi-file edits/refactors, test/debug loops, or optional
   read-only Git reviews inside any code repository—especially in Antigravity Web / Remote
   Agents or when MCP tools are unavailable. Offloads bulk repo work via pfa
-  (pi-for-antigravity's embedded Pi SDK). Skip for non-code chats or quick 1-2 turn edits.
+  (pi-for-antigravity's embedded Pi SDK). Skip if pi-for-antigravity MCP tools
+  (execute/review) are already available, or for non-code chats and quick 1-2 turn edits.
 ---
 
 # Pi Delegation (MCP & `pfa` CLI Fallback)
