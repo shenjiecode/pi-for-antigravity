@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo.png" alt="Pi for Antigravity logo" width="112" height="112">
   <h1>Pi for Antigravity (<code>pfa</code>)</h1>
-  <p>内嵌自管理 Pi SDK 的 Antigravity 插件、stdio MCP 与短命令 CLI——无需提前安装或配置外部 <code>pi</code> CLI，同时支持本地端与网页端/远程项目。</p>
+  <p>内嵌自管理 Pi SDK 的 Antigravity 插件、标准 stdio MCP 服务端（同时支持 Claude Code、Cursor 及任意 MCP 客户端）与短命令 CLI——无需提前安装或配置外部 <code>pi</code> CLI，同时支持本地端与网页端/远程项目。</p>
   <!-- badges:start -->
   <p>
     <a href="https://www.npmjs.com/package/pi-for-antigravity"><img src="https://img.shields.io/npm/v/pi-for-antigravity" alt="npm version" height="20"></a>
@@ -20,9 +20,9 @@
 主模型保留规划、协调、原生工具/Browser 与最终判断。
 
 ```text
-本地 Antigravity App/CLI  → Plugin (stdio MCP)  ─┐
-                                                 ├─▶ 托管 Pi SDK (pfa) → 你的 API Key 服务商
-网页端 / 远程 Remote VM   → Skill + Rules + CLI ┘
+本地 Antigravity App/CLI    → Plugin (stdio MCP)  ─┐
+Claude Code / Cursor / MCP  → 标准 stdio MCP      ─┼─▶ 托管 Pi SDK (pfa) → 你的 API Key 服务商
+网页端 / 远程 Remote VM     → Skill + Rules + CLI ─┘
 ```
 
 ## 真实重构参考数据
@@ -95,6 +95,31 @@ Antigravity 网页端运行在每次新对话重建的云端 Linux VM（自带 N
    npm i -g pi-for-antigravity
    ```
    这样每次新开远程对话都会提前装好 `pfa`，免去 `npx` 下载等待；若某项目未配 Setup script，Skill 会自动降级走 `npx -y -p pi-for-antigravity pfa`。
+
+## 在 Claude Code、Cursor 或任意 MCP 客户端中使用
+
+无参数运行 `pfa` 即启动标准的 **stdio MCP Server**（暴露 `execute` 与可选 `review`），不依赖 Antigravity 专属运行时。先运行一次 `pfa setup`（或在环境中导出服务商 API Key，如 `ZAI_CODING_CN_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`）：
+
+- **Claude Code**：
+  ```bash
+  # 已全局安装（npm i -g pi-for-antigravity）：
+  claude mcp add pi -- pfa
+
+  # 或免全局安装：
+  claude mcp add pi -- npx -y pi-for-antigravity
+  ```
+- **Cursor / Windsurf / Codex / 任意 stdio MCP 客户端**（`mcp.json` / `mcpServers`）：
+  ```json
+  {
+    "mcpServers": {
+      "pi": {
+        "command": "pfa"
+      }
+    }
+  }
+  ```
+  *（如未全局安装，将 `"command"` 改为 `"npx"` 并设置 `"args": ["-y", "pi-for-antigravity"]`。）*
+- **复用委派 Skill 与规则**：可直接复用 [skills/pi-delegation/SKILL.md](skills/pi-delegation/SKILL.md)（CLI 降级与 Skill 引导），或将 [rules/pi-delegation.md](rules/pi-delegation.md) 引入 `CLAUDE.md`、`.cursor/rules/` 或 `.agents/rules/`，让主模型明确何时委派、何时本地处理。
 
 ## 短命令一览（`pfa`）
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo.png" alt="Pi for Antigravity logo" width="112" height="112">
   <h1>Pi for Antigravity (<code>pfa</code>)</h1>
-  <p>Antigravity plugin, stdio MCP, and CLI with an embedded, self-managed Pi SDK—no external <code>pi</code> CLI setup required.</p>
+  <p>Antigravity plugin, standard stdio MCP server (works with Claude Code, Cursor, and any MCP client), and CLI with an embedded, self-managed Pi SDK—no external <code>pi</code> CLI setup required.</p>
   <!-- badges:start -->
   <p>
     <a href="https://www.npmjs.com/package/pi-for-antigravity"><img src="https://img.shields.io/npm/v/pi-for-antigravity" alt="npm version" height="20"></a>
@@ -20,9 +20,9 @@ Offload multi-turn repo scans, multi-file edits, and test loops to faster or che
 The main agent keeps planning, coordination, native tools/Browser, and final judgment.
 
 ```text
-Local Antigravity App/CLI  → Plugin (stdio MCP) ─┐
-                                                 ├─▶ Managed Pi SDK (pfa) → Your API Key Provider
-Antigravity Web / Remote   → Skill + Rules + CLI ┘
+Local Antigravity App/CLI   → Plugin (stdio MCP)  ─┐
+Claude Code / Cursor / MCP  → Standard stdio MCP  ─┼─▶ Managed Pi SDK (pfa) → Your API Key Provider
+Antigravity Web / Remote    → Skill + Rules + CLI ─┘
 ```
 
 ## Real-world example
@@ -95,6 +95,31 @@ Remote Agents run in fresh cloud Linux VMs (Node.js 22 preinstalled) where local
    npm i -g pi-for-antigravity
    ```
    If omitted, the skill automatically falls back to `npx -y -p pi-for-antigravity pfa`.
+
+## Using with Claude Code, Cursor, or Any MCP Client
+
+Running `pfa` with no arguments starts a standard **stdio MCP server** (`execute` and optional `review`), with zero Antigravity-specific runtime dependencies. First configure credentials once via `pfa setup` (or export your provider API key env var such as `ZAI_CODING_CN_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY`):
+
+- **Claude Code**:
+  ```bash
+  # With global install (npm i -g pi-for-antigravity):
+  claude mcp add pi -- pfa
+
+  # Or without global install:
+  claude mcp add pi -- npx -y pi-for-antigravity
+  ```
+- **Cursor / Windsurf / Codex / Any stdio MCP client** (`mcp.json` / `mcpServers`):
+  ```json
+  {
+    "mcpServers": {
+      "pi": {
+        "command": "pfa"
+      }
+    }
+  }
+  ```
+  *(Without a global install, set `"command": "npx"` and `"args": ["-y", "pi-for-antigravity"]`.)*
+- **Reusing delegation rules & skills**: You can also reuse [skills/pi-delegation/SKILL.md](skills/pi-delegation/SKILL.md) (CLI fallback & agent skill) or copy [rules/pi-delegation.md](rules/pi-delegation.md) into `CLAUDE.md`, `.cursor/rules/`, or `.agents/rules/` so the main agent knows when to delegate and when to keep work local.
 
 ## CLI Commands (`pfa`)
 
