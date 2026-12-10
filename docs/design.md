@@ -16,6 +16,7 @@ Antigravity Web / Remote (Skill + CLI) ┘     ├─ Embedded @earendil-works/p
 - **Embedded managed SDK boundary**: embeds `@earendil-works/pi-coding-agent` directly in-process via `ModelRuntime`, `createAgentSession`, `SessionManager`, and `DefaultResourceLoader` (`noExtensions`, `noSkills`, `noPromptTemplates`, `noThemes`). No external `pi` CLI installation is required, and external `~/.pi/agent` files are never read.
 - **Minimal MCP surface**: only two tools (`execute`, optional `review`)—configuration and authentication live exclusively in the `pfa` CLI and environment variables so the main agent's tool schema stays minimal.
 - **Main agent stays in charge**: no mandatory review, retry/repair loop, task queue, worktree isolation, or acceptance gate.
+- **2-tier delegation scope (no swarm/cluster nesting)**: intended for single-agent → `pfa` worker delegation; nesting inside multi-agent swarm/team orchestrators (Antigravity `/swarm`, Claude Code Agent Teams, etc.) is explicitly out of scope and unsupported, as 3-tier delegation introduces context loss and rework without adding meaningful isolation beyond the swarm itself.
 
 ## 2. Tool contracts
 

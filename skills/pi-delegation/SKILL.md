@@ -18,7 +18,7 @@ Keep planning, architecture, key design decisions, and final judgment in the mai
 ## 1. When to Delegate
 
 - **Delegate (`execute` / `pfa exec`)**: multi-turn repo work (~3+ tool turns)—broad codebase scans, unfamiliar areas, multi-file edits/refactors, test/debug loops, or large log analysis.
-- **Keep local**: quick 1–2 turn reads/edits on known files, browser tasks, non-code conversations, and work better suited to native tools or other specialized subagents/MCPs.
+- **Keep local / skip**: quick 1–2 turn reads/edits on known files, browser tasks, non-code conversations, work better suited to native tools or other specialized subagents/MCPs, and **multi-agent swarm / team modes** (e.g., Antigravity `/swarm`, Claude Code Agent Teams, or similar multi-worker cluster orchestrators—do not nest `pfa` inside swarm workers unless explicitly requested).
 - **Review (`review` / `pfa review`, optional)**: trigger by **risk** rather than line count—large change batches or small high-risk changes (auth/session, concurrency, state/lifecycle, storage/security). Skip for low-risk edits. Always assess findings yourself rather than running automatic fix/review loops.
 
 ## 2. How to Scope & Stay in Control

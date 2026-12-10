@@ -16,6 +16,7 @@ Only delegate when working inside a code repository or project workspace. For no
 ## When to delegate
 - Offload multi-turn repo work (~3+ tool turns: broad search, unfamiliar files, multi-file edits/refactors, test/debug loops, large logs) to **execute** before scanning yourself, or hand off once a quick check expands.
 - Keep quick 1–2 turn reads/edits on known files, Browser tasks, and work better suited to other subagents or MCPs local.
+- **Skip inside multi-agent swarm / team modes** (e.g., Antigravity `/swarm`, Claude Code Agent Teams, or similar multi-worker cluster modes): do not nest `pi` / `pfa` inside swarm workers unless the user explicitly asks.
 
 ## How to scope & stay in control
 - For complex refactors or new harnesses, settle boundaries, interfaces, and key invariants (e.g., storage, concurrency, failure semantics) yourself first—use `execute` with `read_only: true` (`--read-only`) for pure code exploration (ask for key paths, symbols, and boundaries), or default `execute` stating "do not modify files" when baseline commands are needed.

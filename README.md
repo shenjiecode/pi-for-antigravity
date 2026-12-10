@@ -176,6 +176,7 @@ Configuration is stored in `~/.config/pi-for-antigravity/config.json` (Windows: 
 
 - MCP keeps a minimal tool surface (`execute` + optional `review` only; configuration stays out of MCP).
 - Sessions run completely isolated inside the embedded Pi SDK (`noExtensions`, `noSkills`, `noPromptTemplates`, `noThemes`) with direct real-time `notifications/progress` streaming and `stats` (`elapsed_ms`, `turns`, `tool_calls`, `usage`, `context_tokens`, `session_turns`). Long output truncates at 24,000 chars inline with full text saved at `output_path`.
+- **Not supported in multi-agent swarm / team modes**: `pi-for-antigravity` is designed for **2-tier single-agent delegation** (main agent → `pfa` worker). Nesting `pfa` inside multi-agent swarm or cluster modes—such as Antigravity `/swarm`, Claude Code Agent Teams, or similar multi-worker orchestrators—is **not supported**: swarm workers already isolate context and parallelize work, and adding a 3rd delegation hop (`coordinator → worker → lighter pfa model`) degrades contract fidelity and increases rework. Use `pfa` in regular single-agent conversations, and let swarm/team workers execute directly.
 
 ## Development
 

@@ -176,6 +176,7 @@ Antigravity 网页端运行在每次新对话重建的云端 Linux VM（自带 N
 
 - MCP 保持极简工具面（只暴露 `execute` 与可选 `review`，配置操作不放进 MCP）。
 - 内嵌 Pi SDK 以隔离模式运行（禁用外部 extensions / skills / prompt templates / themes），通过 SDK 事件订阅实时推送 `notifications/progress`，返回值附带精简 `stats`（`elapsed_ms`、`turns`、`tool_calls`、`usage`、`context_tokens`、`session_turns`），长文本内联截断 24,000 字符并将完整内容保存到 `output_path`。
+- **不支持多 Agent 集群 / Swarm 模式**：`pi-for-antigravity` 面向**单主模型 → 执行器（2 层）委派**场景设计，**不支持**在 Antigravity `/swarm`、Claude Code Agent Teams 或其他同类多 Agent 集群/团队编排模式中嵌套使用。集群模式本身已承担并行分工与上下文隔离，若 Worker 再向下委派给更轻量的 `pfa` 模型，会演变成 3 层传话（协调者 → Worker → `pfa`），容易丢失跨模块契约与细节并反而增加返工；集群/Swarm 模式下请直接由各 Worker 执行，日常单对话开发再使用 `pfa`。
 
 ## 开发
 
